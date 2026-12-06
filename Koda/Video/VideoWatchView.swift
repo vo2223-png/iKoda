@@ -31,6 +31,13 @@ struct VideoWatchView: View {
     @State private var spaceUnderPlayer: CGFloat = 0
     /// The video's comments, made when its page loads and shared by the card and the sheet.
     @State private var comments: CommentsModel?
+    /// The video's transcript (Koda/VUNO), made the first time it's opened.
+    @State private var transcript: TranscriptModel?
+    /// The transcript shown as a sheet. Presented by item, so the sheet is made with the model
+    /// it opens on: a sheet whose content alone read `transcript` was built before it was set.
+    @State private var transcriptSheet: TranscriptModel?
+    /// What the Mac's side column shows in a wide window.
+    @State private var sideColumn = WatchSideColumn.upNext
 
     init(video: Video) {
         _video = State(initialValue: video)
@@ -67,11 +74,16 @@ struct VideoWatchView: View {
         .sheet(isPresented: $showsQueue) {
             VideoQueueSheet(playback: playback, docked: docked).appEnvironment(app)
         }
+        .sheet(item: $transcriptSheet) { transcript in
+            TranscriptSheet(model: transcript, video: shown, playback: playback, docked: docked).appEnvironment(app)
+        }
         .task(id: video.id) {
             playback.play(video)
             if watch.videoId != video.id {
                 watch = WatchModel(videoId: video.id)
                 comments = nil
+                transcript = nil
+                sideColumn = .upNext
             }
             await watch.load(music: app.music)
             if let page = watch.state.value {
@@ -159,8 +171,10 @@ struct VideoWatchView: View {
                         .padding(.leading, MacMetrics.gutter)
                         .frame(minWidth: 0, maxWidth: .infinity)
                     }
-                    ScrollView {
-                        upNext.padding(.vertical, 20).padding(.trailing, MacMetrics.gutter)
+                    WatchSideColumnView(selection: $sideColumn, transcript: transcript, video: shown, playback: playback,
+                                        offersTranscript: playback.current?.id == video.id && !playback.captionTracks.isEmpty,
+                                        openTranscript: openTranscript) {
+                        upNext
                     }
                     .frame(width: 380)
                 }
@@ -317,8 +331,23 @@ struct VideoWatchView: View {
                     showsComments = true
                 }
             }
+            if playback.current?.id == video.id, !playback.captionTracks.isEmpty {
+                ActionCapsule(title: "Transcript", systemImage: "quote.bubble") { openTranscript() }
+            }
         }
         .fixedSize()
+    }
+
+    /// Beside the video in a wide Mac window, as Up Next is; a sheet everywhere else.
+    private func openTranscript() {
+        if transcript?.videoId != video.id {
+            transcript = TranscriptModel(videoId: video.id, tracks: playback.captionTracks)
+        }
+        if Platform.isMac, size.width >= 1020, !app.settings.videoTheater {
+            sideColumn = .transcript
+        } else {
+            transcriptSheet = transcript
+        }
     }
 
     /// Up Next with Autoplay beside it, as YouTube keeps the switch where the next video is.

@@ -62,6 +62,8 @@ final class VideoPlayback {
     static let speeds: [Float] = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2]
     /// The frames the timeline previews under the pointer, from the stream's answer.
     private(set) var storyboard: VideoStoryboard?
+    /// The caption tracks the transcript reader can show, from the stream's answer.
+    private(set) var captionTracks: [CaptionTrack] = []
     /// Chapters by video, as watch pages bring them in (a page can load before or after its
     /// video starts).
     private(set) var knownChapters: [String: [VideoChapter]] = [:]
@@ -225,6 +227,7 @@ final class VideoPlayback {
         caption = nil
         legible = nil
         storyboard = nil
+        captionTracks = []
         sponsorSegments = []
         sponsorSkip = nil
         skippedSegments = []
@@ -247,6 +250,7 @@ final class VideoPlayback {
                 item.preferredMaximumResolution = Self.limit(for: quality)
                 qualities = stream.qualities
                 storyboard = stream.storyboard
+                captionTracks = stream.captionTracks
                 if skipsSponsors(), !stream.isLive { loadSponsorSegments(for: video.id) }
                 player.replaceCurrentItem(with: item)
                 player.defaultRate = speed

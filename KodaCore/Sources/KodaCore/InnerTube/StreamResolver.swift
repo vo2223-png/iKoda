@@ -100,7 +100,13 @@ actor StreamResolver {
         let expires = root["streamingData"]["expiresInSeconds"].double.map { Date().addingTimeInterval($0) }
         var stream = VideoStream(videoId: videoId, url: url, isLive: root["videoDetails"]["isLive"].bool ?? false, expiresAt: expires)
         stream.storyboard = root["storyboards"]["playerStoryboardSpecRenderer"]["spec"].string.flatMap(VideoStoryboard.init(spec:))
+        stream.captionTracks = CaptionTrack.tracks(inPlayer: root)
         return stream
+    }
+
+    /// A plain GET on the stream session (no cookies): caption text, which `/player` points at.
+    func data(from url: URL) async throws -> (Data, URLResponse) {
+        try await session.data(from: url)
     }
 
     func invalidate(_ videoId: String, refusedIdentity: Bool) async {
