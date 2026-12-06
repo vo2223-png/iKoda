@@ -284,7 +284,10 @@ struct SoftwareUpdateView: View {
                 Spacer()
                 Button("Remind Me Later") { updates.remindLater(release, days: 1); close() }
                     .keyboardShortcut(.cancelAction)
-                Button("Install and Relaunch") { updates.install(release) }
+                // This copy is built from a fork in Xcode: installing upstream's build would
+                // replace it and its own features, so the update is merged and rebuilt instead.
+                Link("View on GitHub", destination: release.page)
+                    .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
             }
         case .downloading(let release, let received, let total):
@@ -320,7 +323,7 @@ struct SoftwareUpdateView: View {
     private func offer(_ release: AppRelease, @ViewBuilder actions: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("A new version of Koda is available!").font(.scaled(.headline))
-            Text("\(release.title) is now available. You have \(updates.current). Would you like to install it now?")
+            Text("\(release.title) is now available. You have \(updates.current). Merge it into your branch and run Koda from Xcode again; your library, settings and sign-in stay.")
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Text("Release Notes:")

@@ -29,7 +29,8 @@ struct UpdateNoticeView: View {
                         }
                     }
                     Label {
-                        Text("Download **Koda.ipa** from the release page, then install it from AltStore over this copy. Your library, settings and sign-in stay.")
+                        // This copy is built from a fork in Xcode, so the update is merged and rebuilt, not installed.
+                        Text("Merge this release into your branch, then run Koda from Xcode again. Your library, settings and sign-in stay.")
                     } icon: {
                         Image(systemName: "arrow.down.app")
                     }
@@ -55,7 +56,7 @@ struct UpdateNoticeView: View {
                         app.updates.dismiss()
                         dismiss()
                     } label: {
-                        Text("Get \(release.title)")
+                        Text("View on GitHub")
                             .font(.scaled(.body).weight(.semibold))
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 6)
