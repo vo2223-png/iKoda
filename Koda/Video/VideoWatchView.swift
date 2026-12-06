@@ -38,6 +38,9 @@ struct VideoWatchView: View {
     @State private var transcriptSheet: TranscriptModel?
     /// What the Mac's side column shows in a wide window.
     @State private var sideColumn = WatchSideColumn.upNext
+    /// Ask This Video (Koda/VUNO), on the same transcript; presented by item as the transcript is.
+    @State private var ask: AskModel?
+    @State private var askSheet: AskModel?
 
     init(video: Video) {
         _video = State(initialValue: video)
@@ -77,12 +80,16 @@ struct VideoWatchView: View {
         .sheet(item: $transcriptSheet) { transcript in
             TranscriptSheet(model: transcript, video: shown, playback: playback, docked: docked).appEnvironment(app)
         }
+        .sheet(item: $askSheet) { ask in
+            AskVideoSheet(model: ask, video: shown, playback: playback, docked: docked).appEnvironment(app)
+        }
         .task(id: video.id) {
             playback.play(video)
             if watch.videoId != video.id {
                 watch = WatchModel(videoId: video.id)
                 comments = nil
                 transcript = nil
+                ask = nil
                 sideColumn = .upNext
             }
             await watch.load(music: app.music)
@@ -171,9 +178,9 @@ struct VideoWatchView: View {
                         .padding(.leading, MacMetrics.gutter)
                         .frame(minWidth: 0, maxWidth: .infinity)
                     }
-                    WatchSideColumnView(selection: $sideColumn, transcript: transcript, video: shown, playback: playback,
-                                        offersTranscript: playback.current?.id == video.id && !playback.captionTracks.isEmpty,
-                                        openTranscript: openTranscript) {
+                    WatchSideColumnView(selection: $sideColumn, transcript: transcript, ask: ask, video: shown, playback: playback,
+                                        offersTranscript: offersTranscript, offersAsk: offersAsk,
+                                        openTranscript: openTranscript, openAsk: openAsk) {
                         upNext
                     }
                     .frame(width: 380)
@@ -331,11 +338,36 @@ struct VideoWatchView: View {
                     showsComments = true
                 }
             }
-            if playback.current?.id == video.id, !playback.captionTracks.isEmpty {
+            if offersTranscript {
                 ActionCapsule(title: "Transcript", systemImage: "quote.bubble") { openTranscript() }
+            }
+            if offersAsk {
+                ActionCapsule(title: "Ask", systemImage: "apple.intelligence") { openAsk() }
+                    .help("Ask about this video with Apple Intelligence")
             }
         }
         .fixedSize()
+    }
+
+    /// Captions are known only for the video playing (the stream's answer lists them).
+    private var offersTranscript: Bool { playback.current?.id == video.id && !playback.captionTracks.isEmpty }
+    /// Ask needs a transcript and a device that can run Apple Intelligence (shown when it's only
+    /// turned off, to say so).
+    private var offersAsk: Bool { offersTranscript && TranscriptAssistant.availability != .unsupported }
+
+    /// Beside the video in a wide Mac window, as Transcript is; a sheet everywhere else.
+    private func openAsk() {
+        if transcript?.videoId != video.id {
+            transcript = TranscriptModel(videoId: video.id, tracks: playback.captionTracks)
+        }
+        if ask?.videoId != video.id, let transcript {
+            ask = AskModel(transcript: transcript)
+        }
+        if Platform.isMac, size.width >= 1020, !app.settings.videoTheater {
+            sideColumn = .ask
+        } else {
+            askSheet = ask
+        }
     }
 
     /// Beside the video in a wide Mac window, as Up Next is; a sheet everywhere else.

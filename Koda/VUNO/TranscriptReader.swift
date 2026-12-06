@@ -531,19 +531,22 @@ struct MacTranscriptColumn: View {
 }
 
 enum WatchSideColumn: Hashable {
-    case upNext, transcript
+    case upNext, transcript, ask
 }
 
 /// The side column of a wide Mac watch page: Up Next, or with captions on offer a segmented
-/// Up Next | Transcript switch over whichever is chosen, as Music's inspector switches Lyrics
-/// and Up Next.
+/// Up Next | Transcript (| Ask, with Apple Intelligence) switch over whichever is chosen, as
+/// Music's inspector switches Lyrics and Up Next.
 struct WatchSideColumnView<UpNext: View>: View {
     @Binding var selection: WatchSideColumn
     let transcript: TranscriptModel?
+    let ask: AskModel?
     let video: Video
     let playback: VideoPlayback
     let offersTranscript: Bool
+    let offersAsk: Bool
     let openTranscript: () -> Void
+    let openAsk: () -> Void
     @ViewBuilder let upNext: UpNext
 
     var body: some View {
@@ -552,6 +555,9 @@ struct WatchSideColumnView<UpNext: View>: View {
                 Picker("Show", selection: $selection) {
                     Text("Up Next").tag(WatchSideColumn.upNext)
                     Text("Transcript").tag(WatchSideColumn.transcript)
+                    if offersAsk {
+                        Text("Ask").tag(WatchSideColumn.ask)
+                    }
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
@@ -562,6 +568,9 @@ struct WatchSideColumnView<UpNext: View>: View {
                 MacTranscriptColumn(model: transcript, video: video, playback: playback)
                     .padding(.top, 16)
                     .padding(.trailing, MacMetrics.gutter)
+            } else if offersAsk, selection == .ask, let ask {
+                AskVideoView(model: ask, video: video, playback: playback, inset: 0)
+                    .padding(.trailing, MacMetrics.gutter)
             } else {
                 ScrollView {
                     upNext.padding(.vertical, 20).padding(.trailing, MacMetrics.gutter)
@@ -570,6 +579,7 @@ struct WatchSideColumnView<UpNext: View>: View {
         }
         .onChange(of: selection) { _, selection in
             if selection == .transcript, transcript == nil { openTranscript() }
+            if selection == .ask, ask == nil { openAsk() }
         }
     }
 }
