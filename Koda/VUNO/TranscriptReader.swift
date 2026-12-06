@@ -78,6 +78,8 @@ final class TranscriptModel: Identifiable {
     }
 
     var currentMatch: Match? { matches.indices.contains(matchIndex) ? matches[matchIndex] : nil }
+    /// A passage holding matches stays still while spoken, so its marks can be read.
+    func hasMatches(in paragraph: TranscriptParagraph) -> Bool { matches.contains { $0.paragraph == paragraph.id } }
 
     /// Every match in every passage, folding case and accents, as Podcasts' search finds them.
     private func findMatches() {
@@ -254,6 +256,19 @@ private struct TranscriptParagraphRow: View {
         return paragraph.id < current ? .past : paragraph.id == current ? .current : .future
     }
 
+    static let font = Font.scaled(.title3).weight(.semibold)
+    /// A space in that font, a quarter of its size, as the lyrics measure theirs.
+    @ScaledMetric(relativeTo: .title3) private var phoneSpacing: CGFloat = 5
+    private var spacing: CGFloat { Platform.isMac ? CGFloat(5).scaled : phoneSpacing }
+
+    private var style: AnyShapeStyle {
+        switch place {
+        case .current: AnyShapeStyle(.primary)
+        case .past: AnyShapeStyle(.secondary)
+        case .future: AnyShapeStyle(.tertiary)
+        }
+    }
+
     var body: some View {
         Button(action: play) {
             VStack(alignment: .leading, spacing: 4) {
@@ -261,16 +276,29 @@ private struct TranscriptParagraphRow: View {
                     .font(.scaled(.caption).monospacedDigit())
                     .foregroundStyle(.tertiary)
                 Group {
-                    if place == .current, isWordTimed {
-                        SpokenText(paragraph: paragraph, model: model, playback: playback)
+                    if isWordTimed {
+                        // Word by word in the lyrics' layout, resting or spoken, so the lines break
+                        // the same way when a passage becomes the spoken one. The two swap at once,
+                        // as sung lyrics do: a crossfade lit the whole passage before it filled.
+                        if place == .current, !model.hasMatches(in: paragraph) {
+                            SpokenText(paragraph: paragraph, playback: playback, spacing: spacing)
+                                .transition(.identity)
+                        } else {
+                            WordFlow(spacing: spacing) {
+                                ForEach(Array(TranscriptText.words(paragraph, model: model).enumerated()), id: \.offset) { _, word in
+                                    Text(word)
+                                }
+                            }
+                            .foregroundStyle(style)
+                            .transition(.identity)
+                        }
                     } else {
                         Text(TranscriptText.marked(paragraph, model: model))
-                            .foregroundStyle(place == .current ? AnyShapeStyle(.primary)
-                                             : place == .past ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tertiary))
+                            .foregroundStyle(style)
+                            .multilineTextAlignment(.leading)
                     }
                 }
-                .font(Platform.isMac ? .scaled(.title3).weight(.semibold) : .scaled(.title3).weight(.semibold))
-                .multilineTextAlignment(.leading)
+                .font(Self.font)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .contentShape(.rect)
@@ -287,18 +315,36 @@ private struct TranscriptParagraphRow: View {
     }
 }
 
-/// The spoken passage, lit word by word as the video reaches each one. The only row that reads
-/// the playing time.
+/// The spoken passage, lit word by word with the lyrics' own fill, redrawn every frame from the
+/// player's clock while the video plays (the page's time ticks only four times a second). The
+/// only row that follows the playing time.
 private struct SpokenText: View {
-    let paragraph: TranscriptParagraph
-    let model: TranscriptModel
+    let words: [LyricWord]
     let playback: VideoPlayback
+    let spacing: CGFloat
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    init(paragraph: TranscriptParagraph, playback: VideoPlayback, spacing: CGFloat) {
+        // Speech has only start times: a word lasts until the next begins, never more than a
+        // second, so a pause after it doesn't drag its fill.
+        words = paragraph.words.indices.map { index in
+            let word = paragraph.words[index]
+            let next = index + 1 < paragraph.words.count ? paragraph.words[index + 1].start : paragraph.end
+            return LyricWord(text: word.text, start: word.start, end: min(max(next, word.start), word.start + 1))
+        }
+        self.playback = playback
+        self.spacing = spacing
+    }
 
     var body: some View {
-        let spoken = paragraph.spokenWords(at: playback.time)
-        let (said, ahead) = TranscriptText.split(TranscriptText.marked(paragraph, model: model), paragraph: paragraph, at: spoken)
-        Text("\(Text(said).foregroundStyle(.primary))\(Text(ahead).foregroundStyle(.secondary))")
-            .animation(.easeOut(duration: 0.2), value: spoken)
+        TimelineView(.animation(paused: !playback.isPlaying)) { _ in
+            let time = playback.player.currentTime().seconds
+            WordFlow(spacing: spacing) {
+                ForEach(Array(words.enumerated()), id: \.offset) { _, word in
+                    KaraokeWord(word: word, time: time, font: TranscriptParagraphRow.font, lift: reduceMotion ? 0 : 2.5, swells: false)
+                }
+            }
+        }
     }
 }
 
@@ -318,14 +364,16 @@ enum TranscriptText {
         return attributed
     }
 
-    /// The text cut after its first `words` words: said, and still to come.
-    static func split(_ attributed: AttributedString, paragraph: TranscriptParagraph, at words: Int) -> (AttributedString, AttributedString) {
-        guard words > 0 else { return (AttributedString(), attributed) }
-        guard words < paragraph.words.count else { return (attributed, AttributedString()) }
-        // Words are joined by single spaces: the cut is after the spoken words and their spaces.
-        let offset = paragraph.words.prefix(words).reduce(0) { $0 + $1.text.count + 1 }
-        let cut = attributed.characters.index(attributed.startIndex, offsetBy: min(offset, attributed.characters.count))
-        return (AttributedString(attributed[..<cut]), AttributedString(attributed[cut...]))
+    /// The marked text cut into its words, each keeping its marks, for a word-by-word layout.
+    static func words(_ paragraph: TranscriptParagraph, model: TranscriptModel) -> [AttributedString] {
+        let marked = marked(paragraph, model: model)
+        var start = marked.startIndex
+        return paragraph.words.map { word in
+            // Words are joined by single spaces.
+            let end = marked.characters.index(start, offsetBy: word.text.count)
+            defer { if end < marked.endIndex { start = marked.characters.index(after: end) } }
+            return AttributedString(marked[start..<end])
+        }
     }
 }
 

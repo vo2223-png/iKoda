@@ -464,7 +464,8 @@ private struct KaraokeLine: View {
 
 /// One word: unsung it is dim; as it is sung the bright copy is revealed from the
 /// left edge with a soft front, so the fill moves through the word with the voice.
-private struct KaraokeWord: View {
+/// The video transcript lights its spoken words with it too.
+struct KaraokeWord: View {
     let word: LyricWord
     let time: TimeInterval
     let font: Font
