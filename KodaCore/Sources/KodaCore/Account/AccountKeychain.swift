@@ -17,11 +17,16 @@ public struct AccountKeychain: AccountCookieStore {
         case unreadable
     }
 
+    /// This fork's own service, apart from the original Koda's (`legacyService`) so the two apps
+    /// never sign each other out on a Mac, where their Keychain items would otherwise be shared.
+    public static let service = "com.vullnetosmani.koda.youtube"
+    public static let legacyService = "ivors.Koda.youtube"
+
     public let service: String
     let directory: URL
 
     /// - Parameter directory: where the stand-in files go when the Keychain refuses.
-    public init(service: String = "ivors.Koda.youtube", directory: URL) {
+    public init(service: String = Self.service, directory: URL) {
         self.service = service
         self.directory = directory
     }
@@ -66,6 +71,27 @@ public struct AccountKeychain: AccountCookieStore {
         // the next rotation will try again. Only a build without a Keychain uses the file.
         guard update == errSecItemNotFound || update == errSecMissingEntitlement else { return }
         writeFallback(data, profileID)
+    }
+
+    /// Copies each profile's cookies saved under another service into this one, where this one
+    /// holds none yet; the other's items are left as they are. Returns false while any can't be
+    /// read (the Keychain is locked), so the caller tries again later instead of losing them.
+    public func adopt(from legacyService: String, profiles: [UUID]) -> Bool {
+        let legacy = AccountKeychain(service: legacyService, directory: directory)
+        var complete = true
+        for profileID in profiles {
+            switch read(profileID) {
+            case .found: continue
+            case .unreadable: complete = false
+            case .missing:
+                switch legacy.read(profileID) {
+                case .found(let cookies): save(cookies, for: profileID)
+                case .missing: break
+                case .unreadable: complete = false
+                }
+            }
+        }
+        return complete
     }
 
     public func delete(_ profileID: UUID) {

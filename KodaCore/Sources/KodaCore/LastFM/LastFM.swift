@@ -114,7 +114,31 @@ public final class LastFM {
     private var retryAfter = Date.distantPast
     private var clock = LastFMListeningClock()
 
-    public init(directory: URL, keychainService: String = "ivors.Koda.lastfm") {
+    /// This fork's own Keychain service, apart from the original Koda's (`legacyKeychainService`)
+    /// so the two apps never share a Last.fm sign-in on a Mac.
+    public static let keychainService = "com.vullnetosmani.koda.lastfm"
+    public static let legacyKeychainService = "ivors.Koda.lastfm"
+
+    /// Copies the credentials saved under `legacyService` into `service` if it holds none yet,
+    /// leaving the old item as it is. Call before making a `LastFM` on the same directory.
+    /// Returns false while either can't be read (the Keychain is locked), to be tried again later.
+    public static func adoptCredentials(directory: URL, from legacyService: String = legacyKeychainService,
+                                        to service: String = keychainService) -> Bool {
+        let fallback = directory.appending(path: "lastfm-credentials.json")
+        let current = LastFMKeychain(service: service, fallback: fallback)
+        switch current.read(Credentials.self) {
+        case .found: return true
+        case .unreadable: return false
+        case .missing:
+            switch LastFMKeychain(service: legacyService, fallback: fallback).read(Credentials.self) {
+            case .found(let saved): current.write(saved); return true
+            case .missing: return true
+            case .unreadable: return false
+            }
+        }
+    }
+
+    public init(directory: URL, keychainService: String = LastFM.keychainService) {
         stateFile = directory.appending(path: "lastfm.json")
         keychain = LastFMKeychain(service: keychainService, fallback: directory.appending(path: "lastfm-credentials.json"))
         let configuration = URLSessionConfiguration.ephemeral

@@ -140,6 +140,17 @@ final class AppModel {
         #endif
     }
 
+    /// The fork keeps its sign-ins under Keychain services of its own; the first launch that can
+    /// read the original's copies them across once, so nobody signs in again. Only once: after
+    /// that, signing out here must not bring the original's sign-in back.
+    private static func adoptLegacyKeychain(_ keychain: AccountKeychain, directory: URL, profiles: [UUID]) {
+        let key = "koda.keychain.adopted"
+        guard !UserDefaults.standard.bool(forKey: key) else { return }
+        let youTube = keychain.adopt(from: AccountKeychain.legacyService, profiles: profiles)
+        let lastFM = LastFM.adoptCredentials(directory: directory)
+        if youTube && lastFM { UserDefaults.standard.set(true, forKey: key) }
+    }
+
     init() {
         let directory = Self.storageDirectory()
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -155,6 +166,7 @@ final class AppModel {
         // Before profiles the name lived in the defaults and the library at the top of the folder;
         // the roster moves both into the first profile.
         roster = ProfileRoster(root: directory, legacyName: UserDefaults.standard.string(forKey: "koda.profile.name"))
+        Self.adoptLegacyKeychain(keychain, directory: directory, profiles: roster.profiles.map(\.id))
         profilePhotos = ProfilePhotos(roster: roster)
         library = Library(directory: roster.folder(for: roster.activeID))
         home = HomeModel(profile: roster.activeID)
