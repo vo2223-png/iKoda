@@ -4,7 +4,7 @@ A YouTube Music client in SwiftUI: an iPhone app plus a native Mac app (SwiftUI 
 
 ## This fork
 
-vo2223-png/iKoda on `vuno-custom` (upstream Ivorisnoob/iKoda, merged in by hand). Own bundle ids (`com.vullnetosmani.koda`, `.Widgets`, `.Share`, team 5JAG6726NL), installed from Xcode; updates only notify (View on GitHub), never install. Features ported from VUNO live in `Koda/VUNO/`. Commit as the repo-local `vo2223-png`; the upstream rules below on committing as Ivorisnoob, `beta`, CI downloads and releases don't apply here.
+vo2223-png/iKoda on `vuno-custom` (upstream Ivorisnoob/iKoda, merged in by hand). Own bundle ids (`com.vullnetosmani.koda`, `.Widgets`, `.Share`, team 5JAG6726NL), installed from Xcode; updates only notify (View on GitHub), never install. Features ported from VUNO live in `Koda/VUNO/`. Its own data too: the Mac app keeps `~/Library/Application Support/com.vullnetosmani.koda/` (`SharedContainer.macFolder`; `AppModel.storageDirectory` copies the original's `Koda/` folder once on first launch, widgets' folder left out; the Mac widget's entitlement reads `com.vullnetosmani.koda/Widgets/`), and the iPhone app and widgets share `group.com.vullnetosmani.koda` (`Koda-iOS.entitlements`, set as `CODE_SIGN_ENTITLEMENTS` on both iPhone targets; automatic signing provisions it). Keychain services (`ivors.Koda.youtube`, `ivors.Koda.lastfm`) are still the original's. Commit as the repo-local `vo2223-png`; the upstream rules below on committing as Ivorisnoob, `beta`, CI downloads and releases don't apply here.
 
 ## Rules
 

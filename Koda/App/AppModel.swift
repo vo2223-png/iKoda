@@ -114,8 +114,34 @@ final class AppModel {
         var onlyNew = false
     }
 
+    /// Where the library, profiles, queue and downloads live. The iPhone app's folder is inside
+    /// its own container already. The Mac app isn't sandboxed, so "Koda" in Application Support
+    /// would be the original app's folder too: this fork keeps its own, and on its first launch
+    /// starts from a copy of what was there (a copy, since the original app may still use it;
+    /// APFS clones the files, so even downloads cost no time or space). The widgets' folder is
+    /// left behind: the app writes it afresh.
+    private static func storageDirectory() -> URL {
+        #if os(macOS)
+        let files = FileManager.default
+        let directory = URL.applicationSupportDirectory.appending(path: SharedContainer.macFolder)
+        let original = URL.applicationSupportDirectory.appending(path: "Koda")
+        if !files.fileExists(atPath: directory.path), files.fileExists(atPath: original.path) {
+            do {
+                try files.copyItem(at: original, to: directory)
+                try? files.removeItem(at: directory.appending(path: "Widgets"))
+            } catch {
+                // A half-made copy would pass for the library next launch: start clean instead.
+                try? files.removeItem(at: directory)
+            }
+        }
+        return directory
+        #else
+        return URL.applicationSupportDirectory.appending(path: "Koda")
+        #endif
+    }
+
     init() {
-        let directory = URL.applicationSupportDirectory.appending(path: "Koda")
+        let directory = Self.storageDirectory()
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let keychain = AccountKeychain(directory: directory)
         self.keychain = keychain

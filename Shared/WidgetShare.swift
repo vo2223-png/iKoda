@@ -18,13 +18,19 @@ import SwiftUI
 /// (`KodaWidgets-macOS.entitlements`). The path is built from the real home folder: inside the
 /// sandbox `NSHomeDirectory()` is the widget's container.
 nonisolated enum SharedContainer {
-    static let group = "group.ivors.Koda"
+    /// This fork's own group, so its widgets never read the original Koda's.
+    static let group = "group.com.vullnetosmani.koda"
+    /// The Mac app's folder in Application Support, named for its bundle id (as Apple suggests
+    /// for apps outside the sandbox) and not "Koda", which the original app uses: two apps
+    /// writing one library could ruin it. The widget extension has its own bundle id, so the
+    /// name is written out rather than read from the bundle.
+    static let macFolder = "com.vullnetosmani.koda"
 
     static let directory: URL? = {
         #if os(macOS)
         guard let home = getpwuid(getuid())?.pointee.pw_dir else { return nil }
         let folder = URL(fileURLWithPath: String(cString: home), isDirectory: true)
-            .appending(path: "Library/Application Support/Koda/Widgets", directoryHint: .isDirectory)
+            .appending(path: "Library/Application Support/\(macFolder)/Widgets", directoryHint: .isDirectory)
         // Fails harmlessly in the widget, which may only read; the app makes it.
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         return folder
