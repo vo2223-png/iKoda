@@ -73,6 +73,12 @@ final class KodaMacAppDelegate: NSObject, NSApplicationDelegate {
     /// Set as the app starts; the delegate is made by SwiftUI, before the app's objects exist.
     @MainActor static weak var model: AppModel?
 
+    /// The Dock forgets a picked icon when Koda quits.
+    @MainActor
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        Self.model?.settings.appIcon.apply()
+    }
+
     @MainActor
     func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
         guard let player = Self.model?.player else { return nil }

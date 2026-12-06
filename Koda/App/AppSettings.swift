@@ -120,6 +120,12 @@ final class AppSettings {
     /// The cover's colours drift behind Now Playing; off, they hold still.
     var animatesPlayerBackground: Bool { didSet { defaults.set(animatesPlayerBackground, forKey: Keys.animatedBackground) } }
     var animatedArt: AnimatedArt { didSet { defaults.set(animatedArt.rawValue, forKey: Keys.animatedArt) } }
+    var appIcon: AppIcon {
+        didSet {
+            defaults.set(appIcon.rawValue, forKey: Keys.appIcon)
+            appIcon.apply()
+        }
+    }
     /// SponsorBlock: skip sponsor, self-promotion and subscribe-reminder parts of videos. Off by
     /// default: it asks an outside service (with only a hash prefix of the video's id).
     var skipsSponsors: Bool { didSet { defaults.set(skipsSponsors, forKey: Keys.sponsorBlock) } }
@@ -181,6 +187,7 @@ final class AppSettings {
 
     private enum Keys {
         static let theme = "koda.theme"
+        static let appIcon = "koda.appIcon"
         static let animatedBackground = "koda.player.animatedBackground"
         static let animatedArt = "koda.player.animatedArt"
         static let homeCharts = "koda.home.charts"
@@ -218,6 +225,7 @@ final class AppSettings {
         animatesPlayerBackground = d.object(forKey: Keys.animatedBackground) as? Bool ?? true
         // Wi-Fi only to begin with: a new album's loop is a few megabytes, about a song's worth.
         animatedArt = d.string(forKey: Keys.animatedArt).flatMap(AnimatedArt.init(rawValue:)) ?? .wifiOnly
+        appIcon = d.string(forKey: Keys.appIcon).flatMap(AppIcon.init(rawValue:)) ?? .standard
         showsChartsOnHome = d.object(forKey: Keys.homeCharts) as? Bool ?? true
         showsMixOnHome = d.object(forKey: Keys.homeMix) as? Bool ?? true
         previewsVideosOnHover = d.object(forKey: Keys.videoHoverPreview) as? Bool ?? true

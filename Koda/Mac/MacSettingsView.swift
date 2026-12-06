@@ -642,6 +642,10 @@ private struct MacAppearancePane: View {
                 .pickerStyle(.segmented)
                 .fixedSize()
             }
+            MacSettingsRow(title: "App icon",
+                           detail: "The icon in the Dock while Koda is open.") {
+                MacAppIconPicker(selection: $settings.appIcon)
+            }
             MacSettingsRow(title: "Page width",
                            detail: "How far pages widen in a big window. Default keeps lines and rows a comfortable length, centred; Full Width uses the whole window.") {
                 Picker("Page width", selection: $settings.pageWidth) {

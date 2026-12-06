@@ -119,6 +119,18 @@ struct SettingsView: View {
                     } label: {
                         SettingLabel("Appearance", systemImage: "circle.lefthalf.filled", tint: .blue)
                     }
+                    // The Mac picks its Dock icon in its own Settings window.
+                    if !Platform.isMac {
+                        NavigationLink {
+                            AppIconSettingsView()
+                        } label: {
+                            LabeledContent {
+                                Text(settings.appIcon.title)
+                            } label: {
+                                SettingLabel("App Icon", systemImage: "app.fill", tint: .indigo)
+                            }
+                        }
+                    }
                     Toggle(isOn: $settings.animatesPlayerBackground) {
                         SettingLabel("Moving Player Colours", systemImage: "wand.and.stars", tint: .orange)
                     }
