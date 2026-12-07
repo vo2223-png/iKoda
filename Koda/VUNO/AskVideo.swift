@@ -70,6 +70,12 @@ final class AskModel: Identifiable {
         }
     }
 
+    /// Takes back the last exchange, a failed one the listener doesn't want to keep.
+    func discardLast() {
+        guard !isAnswering, !exchanges.isEmpty else { return }
+        exchanges.removeLast()
+    }
+
     func stop() {
         work?.cancel()
     }
@@ -126,7 +132,8 @@ struct AskVideoView: View {
                     suggestions
                 } else {
                     ForEach(model.exchanges) { exchange in
-                        ExchangeView(exchange: exchange, transcript: model.transcript.state.value, play: play)
+                        ExchangeView(exchange: exchange, transcript: model.transcript.state.value, play: play,
+                                     isLast: exchange.id == model.exchanges.last?.id, retry: retry, dismiss: model.discardLast)
                     }
                 }
             }
@@ -263,6 +270,12 @@ struct AskVideoView: View {
         model.ask(question, music: app.music) { try app.ai.reader(for: provider, model: name) }
     }
 
+    /// Asks the failed question again, in place of the failed answer.
+    private func retry(_ question: VideoQuestion) {
+        model.discardLast()
+        ask(question)
+    }
+
     private func send() {
         ask(.question(model.draft))
     }
@@ -282,6 +295,10 @@ private struct ExchangeView: View {
     let exchange: AskModel.Exchange
     let transcript: KodaCore.Transcript?
     let play: (VideoMoment) -> Void
+    /// Offered for the last exchange once it has failed.
+    let isLast: Bool
+    let retry: (VideoQuestion) -> Void
+    let dismiss: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -324,6 +341,14 @@ private struct ExchangeView: View {
                 Text(failure)
                     .font(.scaled(.subheadline))
                     .foregroundStyle(.secondary)
+                if isLast {
+                    HStack(spacing: 10) {
+                        Button("Try Again", systemImage: "arrow.clockwise") { retry(exchange.question) }
+                        Button("Back", systemImage: "chevron.backward", action: dismiss)
+                    }
+                    .buttonStyle(.glass)
+                    .controlSize(.small)
+                }
             }
         }
         .animation(.smooth, value: exchange.answer.moments)
