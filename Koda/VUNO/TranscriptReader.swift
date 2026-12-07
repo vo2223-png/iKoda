@@ -1,6 +1,8 @@
 import AVFoundation
 import KodaCore
+import OSLog
 import SwiftUI
+import Translation
 
 /// A video's transcript, read along with it, as Podcasts reads along with an episode: the
 /// passage being spoken is bright (word by word when YouTube times every word), what was said is
@@ -18,6 +20,21 @@ final class TranscriptModel: Identifiable {
     let tracks: [CaptionTrack]
     private(set) var track: CaptionTrack?
     private(set) var state: LoadState<Transcript> = .loading
+    /// The language the reader is translated into, on this device (Apple's Translation), or nil
+    /// while it reads the track as YouTube has it. YouTube's own machine translations need a
+    /// token Koda doesn't have.
+    private(set) var translatesInto: Locale.Language?
+    /// Asks the view's `translationTask` to translate the passages.
+    var translationRequest: TranslationSession.Configuration?
+    /// Each passage's translated text by id, set by the translation.
+    var translations: [Int: String] = [:] {
+        didSet { translated = Self.translate(state.value, with: translations); findMatches() }
+    }
+    /// The transcript in the translated language: the same passages and times, in plain text
+    /// (a translation has no word times of its own).
+    private(set) var translated: Transcript?
+    /// What the reader shows: the translation once it's there, else the track.
+    var shown: Transcript? { translated ?? state.value }
     /// The passage being spoken; nil before the first, or while another video plays.
     var current: Int?
     /// The reading moves with the video; scrolling stops it, Follow Along restarts it.
@@ -54,6 +71,8 @@ final class TranscriptModel: Identifiable {
             let transcript = try await music.transcript(track)
             guard track == self.track else { return }
             state = .loaded(transcript)
+            // A translation was asked for before the text came: it can start now.
+            if let target = translatesInto, translationRequest == nil { translate(into: target) }
             findMatches()
         } catch is CancellationError {
         } catch {
@@ -67,7 +86,81 @@ final class TranscriptModel: Identifiable {
         self.track = track
         current = nil
         follows = true
+        stopTranslating()
         await load(music: music)
+    }
+
+    /// Whether a track in `language` can be read in the listener's: another language, in a pair
+    /// Translation supports.
+    static func canTranslate(_ track: CaptionTrack?, into target: Locale.Language) async -> Bool {
+        guard let track else { return false }
+        let source = Locale.Language(identifier: track.languageCode)
+        guard source.languageCode != target.languageCode else { return false }
+        return await LanguageAvailability().status(from: source, to: target) != .unsupported
+    }
+
+    func translate(into target: Locale.Language) {
+        guard let track, state.value != nil else { return }
+        translatesInto = target
+        translationRequest = TranslationSession.Configuration(source: Locale.Language(identifier: track.languageCode), target: target)
+    }
+
+    func stopTranslating() {
+        translatesInto = nil
+        translationRequest = nil
+        translations = [:]
+    }
+
+    /// Where a translation attempt ended with nothing: back to the track as it is.
+    func translationFailed() {
+        TranslationLog.logger.error("No passage of the transcript translated")
+        stopTranslating()
+    }
+
+    private static func translate(_ transcript: Transcript?, with texts: [Int: String]) -> Transcript? {
+        guard var transcript, !texts.isEmpty else { return nil }
+        transcript.isWordTimed = false
+        transcript.paragraphs = transcript.paragraphs.map { paragraph in
+            guard let text = texts[paragraph.id] else { return paragraph }
+            var words = text.split(whereSeparator: \.isWhitespace).map { TranscriptWord(text: String($0), start: paragraph.start) }
+            if words.isEmpty { words = paragraph.words }
+            return TranscriptParagraph(id: paragraph.id, start: paragraph.start, end: paragraph.end, words: words)
+        }
+        return transcript
+    }
+
+    /// The session is the system's and isn't sendable, so the passages are translated outside the
+    /// main actor, in a closure made here, and only the results come back to it.
+    nonisolated static func translator(_ paragraphs: [TranscriptParagraph], model: TranscriptModel) -> @concurrent (TranslationSession) async -> Void {
+        let texts = paragraphs.map { ($0.id, $0.text) }
+        return { @concurrent session in
+            let requests = texts.filter { !$0.1.trimmingCharacters(in: .whitespaces).isEmpty }
+                .map { TranslationSession.Request(sourceText: $0.1, clientIdentifier: String($0.0)) }
+            var found: [Int: String] = [:]
+            do {
+                for response in try await session.translations(from: requests) {
+                    if let id = response.clientIdentifier.flatMap(Int.init) { found[id] = response.targetText }
+                }
+            } catch is CancellationError {
+                return
+            } catch {
+                // One passage the model can't take fails the whole batch, so go one by one.
+                TranslationLog.logger.error("Transcript batch failed: \(String(describing: error), privacy: .public)")
+                for request in requests {
+                    guard let response = try? await session.translate(request.sourceText),
+                          let id = request.clientIdentifier.flatMap(Int.init) else { continue }
+                    found[id] = response.targetText
+                }
+            }
+            let translated = found
+            await MainActor.run {
+                if translated.isEmpty {
+                    model.translationFailed()
+                } else {
+                    withAnimation(.smooth) { model.translations = translated }
+                }
+            }
+        }
     }
 
     func step(by delta: Int) {
@@ -84,7 +177,7 @@ final class TranscriptModel: Identifiable {
     /// Every match in every passage, folding case and accents, as Podcasts' search finds them.
     private func findMatches() {
         let needle = query.trimmingCharacters(in: .whitespaces)
-        guard let transcript = state.value, !needle.isEmpty else {
+        guard let transcript = shown, !needle.isEmpty else {
             matches = []
             matchIndex = 0
             return
@@ -137,11 +230,13 @@ struct TranscriptReader: View {
                 } actions: {
                     Button("Try Again") { Task { await model.load(music: app.music) } }.buttonStyle(.glass)
                 }
-            case .loaded(let transcript):
+            case .loaded(let original):
+                let transcript = model.shown ?? original
                 list(transcript.paragraphs, isWordTimed: transcript.isWordTimed)
                     .background {
                         TranscriptClock(model: model, transcript: transcript, playback: playback)
                     }
+                    .translationTask(model.translationRequest, action: TranscriptModel.translator(original.paragraphs, model: model))
             }
         }
         .task { await model.loadIfNeeded(music: app.music) }
@@ -467,11 +562,20 @@ struct TranscriptSheet: View {
     }
 }
 
-/// The caption languages a video has, the one being read ticked. YouTube's own machine
-/// translations (`tlang`) answer 429 without a PO token, so only the tracks it lists are offered.
+/// The caption languages a video has, the one being read ticked, and below them, when the track
+/// is in another language than the listener's, a switch that translates it on this device
+/// (Apple's Translation; YouTube's own translations answer 429 without a PO token).
 struct TranscriptLanguageMenu: View {
     let model: TranscriptModel
     @Environment(AppModel.self) private var app
+    @State private var canTranslate = false
+
+    private var target: Locale.Language { SyncedLyrics.listenerLanguage }
+
+    private var targetName: String {
+        let code = target.languageCode?.identifier ?? "en"
+        return Locale.current.localizedString(forLanguageCode: code) ?? code
+    }
 
     var body: some View {
         Menu {
@@ -484,9 +588,19 @@ struct TranscriptLanguageMenu: View {
                 }
             }
             .pickerStyle(.inline)
+            if canTranslate {
+                Section {
+                    Toggle(isOn: Binding(get: { model.translatesInto != nil }, set: { on in
+                        if on { model.translate(into: target) } else { model.stopTranslating() }
+                    })) {
+                        Label("Translate to \(targetName)", systemImage: "translate")
+                    }
+                }
+            }
         } label: {
             Label("Language", systemImage: "translate")
         }
+        .task(id: model.track) { canTranslate = await TranscriptModel.canTranslate(model.track, into: target) }
     }
 }
 

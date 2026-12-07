@@ -275,7 +275,7 @@ extension SyncedLyrics {
     }
 }
 
-private nonisolated enum TranslationLog {
+nonisolated enum TranslationLog {
     static let logger = Logger(subsystem: "Koda", category: "Translation")
 }
 
