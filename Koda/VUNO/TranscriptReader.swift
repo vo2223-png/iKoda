@@ -149,14 +149,16 @@ final class TranscriptModel: Identifiable {
     private static func pieces(of text: String) -> [String] {
         text.split(whereSeparator: \.isWhitespace).flatMap { word -> [String] in
             guard word.count > 12 else { return [String(word)] }
+            // The tokenizer's positions belong to its own string, not to the substring's source.
+            let string = String(word)
             let tokenizer = NLTokenizer(unit: .word)
-            tokenizer.string = String(word)
-            var starts = tokenizer.tokens(for: word.startIndex..<word.endIndex).map(\.lowerBound)
-            guard starts.count > 1 else { return [String(word)] }
+            tokenizer.string = string
+            var starts = tokenizer.tokens(for: string.startIndex..<string.endIndex).map(\.lowerBound)
+            guard starts.count > 1 else { return [string] }
             // Leading punctuation belongs to the first piece.
-            starts[0] = word.startIndex
-            let ends = starts.dropFirst() + [word.endIndex]
-            return zip(starts, ends).map { String(word[$0..<$1]) }
+            starts[0] = string.startIndex
+            let ends = starts.dropFirst() + [string.endIndex]
+            return zip(starts, ends).map { String(string[$0..<$1]) }
         }
     }
 
