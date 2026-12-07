@@ -168,6 +168,21 @@ struct AskVideoView: View {
         }
     }
 
+    /// The first screen's suggestions stay in reach once a conversation has begun, so a summary
+    /// or another stock question is one tap away after any answer.
+    private var quickAsks: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 8) {
+                suggestion("Summarize", systemImage: "text.line.magnify", .summary)
+                suggestion("Main point", systemImage: "lightbulb", .question("What's the main point of this video?"))
+                suggestion("What to remember", systemImage: "bookmark", .question("What are the most useful things to remember from this video?"))
+            }
+        }
+        .scrollIndicators(.hidden)
+        .scrollClipDisabled()
+        .transition(.opacity)
+    }
+
     private func suggestion(_ title: String, systemImage: String, _ question: VideoQuestion) -> some View {
         Button {
             ask(question)
@@ -186,6 +201,7 @@ struct AskVideoView: View {
         @Bindable var model = model
         let empty = model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         return VStack(alignment: .leading, spacing: 6) {
+            if !model.exchanges.isEmpty, !model.isAnswering { quickAsks }
             providerMenu
             HStack(spacing: 8) {
             TextField("Ask about this video", text: $model.draft)
