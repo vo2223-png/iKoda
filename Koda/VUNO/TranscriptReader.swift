@@ -1,5 +1,6 @@
 import AVFoundation
 import KodaCore
+import NaturalLanguage
 import OSLog
 import SwiftUI
 import Translation
@@ -30,8 +31,8 @@ final class TranscriptModel: Identifiable {
     var translations: [Int: String] = [:] {
         didSet { translated = Self.translate(state.value, with: translations); findMatches() }
     }
-    /// The transcript in the translated language: the same passages and times, in plain text
-    /// (a translation has no word times of its own).
+    /// The transcript in the translated language: the same passages and times, its words timed by
+    /// estimate (a translation has no word times of its own).
     private(set) var translated: Transcript?
     /// What the reader shows: the translation once it's there, else the track.
     var shown: Transcript? { translated ?? state.value }
@@ -117,16 +118,46 @@ final class TranscriptModel: Identifiable {
         stopTranslating()
     }
 
+    /// The passages with their translated text. A translation has no word times of its own (it
+    /// reorders words), so on a track that has them the words are spread over the time the passage
+    /// was spoken, by length: the fill sweeps through at the speaker's pace, close to where they are
+    /// but never exact.
     private static func translate(_ transcript: Transcript?, with texts: [Int: String]) -> Transcript? {
         guard var transcript, !texts.isEmpty else { return nil }
-        transcript.isWordTimed = false
+        let timed = transcript.isWordTimed
         transcript.paragraphs = transcript.paragraphs.map { paragraph in
             guard let text = texts[paragraph.id] else { return paragraph }
-            var words = text.split(whereSeparator: \.isWhitespace).map { TranscriptWord(text: String($0), start: paragraph.start) }
-            if words.isEmpty { words = paragraph.words }
+            let pieces = pieces(of: text)
+            guard !pieces.isEmpty else { return paragraph }
+            let begin = timed ? (paragraph.words.first?.start ?? paragraph.start) : paragraph.start
+            let span = timed ? max(paragraph.end - begin, 0) : 0
+            let weights = pieces.map { Double($0.count + 1) }
+            let total = weights.reduce(0, +)
+            var passed = 0.0
+            let words = zip(pieces, weights).map { piece, weight in
+                defer { passed += weight }
+                return TranscriptWord(text: piece, start: begin + span * passed / total)
+            }
             return TranscriptParagraph(id: paragraph.id, start: paragraph.start, end: paragraph.end, words: words)
         }
         return transcript
+    }
+
+    /// Text cut into the pieces that light one at a time: its words, and where a word is too long
+    /// to be one (Japanese and Chinese have no spaces) the pieces the system's tokenizer finds, each
+    /// keeping the punctuation after it.
+    private static func pieces(of text: String) -> [String] {
+        text.split(whereSeparator: \.isWhitespace).flatMap { word -> [String] in
+            guard word.count > 12 else { return [String(word)] }
+            let tokenizer = NLTokenizer(unit: .word)
+            tokenizer.string = String(word)
+            var starts = tokenizer.tokens(for: word.startIndex..<word.endIndex).map(\.lowerBound)
+            guard starts.count > 1 else { return [String(word)] }
+            // Leading punctuation belongs to the first piece.
+            starts[0] = word.startIndex
+            let ends = starts.dropFirst() + [word.endIndex]
+            return zip(starts, ends).map { String(word[$0..<$1]) }
+        }
     }
 
     /// The session is the system's and isn't sendable, so the passages are translated outside the
