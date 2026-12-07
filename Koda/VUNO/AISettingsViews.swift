@@ -91,6 +91,11 @@ struct AISettingsView: View {
             } footer: {
                 Text("Reads a video's transcript to answer questions and summarize it. Apple Intelligence works on this device; the others send the transcript to that company.")
             }
+            Section {
+                Toggle("Key Moments in Summaries", isOn: $settings.showsKeyMoments)
+            } footer: {
+                Text("Lists the moments of the video a summary draws on, each playing the video from there.")
+            }
             ForEach(AIProvider.allCases.filter(\.isCloud)) { provider in
                 Section {
                     AIKeyControl(provider: provider)
@@ -129,6 +134,9 @@ struct MacAIPane: View {
                 }
                 .labelsHidden()
             }
+        }
+        MacSettingsGroup(footer: "Lists the moments of the video a summary draws on, each playing the video from there.") {
+            MacSettingsToggle(title: "Key Moments in Summaries", isOn: $settings.showsKeyMoments)
         }
         ForEach(AIProvider.allCases.filter(\.isCloud)) { provider in
             MacSettingsGroup(title: provider.title, footer: app.ai.modelFailure[provider] ?? provider.privacyNote) {

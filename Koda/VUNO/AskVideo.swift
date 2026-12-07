@@ -297,6 +297,7 @@ private struct ExchangeView: View {
     let play: (VideoMoment) -> Void
     /// Offered for the last exchange once it has failed.
     let isLast: Bool
+    @Environment(AppModel.self) private var app
     let retry: (VideoQuestion) -> Void
     let dismiss: () -> Void
 
@@ -325,7 +326,7 @@ private struct ExchangeView: View {
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            if !exchange.answer.moments.isEmpty {
+            if !exchange.answer.moments.isEmpty, !isSummary || app.settings.showsKeyMoments {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(isSummary ? "Key Moments" : "From the Video")
                         .font(.scaled(.subheadline).weight(.semibold))

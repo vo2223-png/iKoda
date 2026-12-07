@@ -186,6 +186,8 @@ final class AppSettings {
     /// Which model reads videos for Ask This Video and Summarize (`AIProvider`), and the model
     /// picked for each cloud provider, by provider id.
     var aiProvider: AIProvider { didSet { defaults.set(aiProvider.rawValue, forKey: Keys.aiProvider) } }
+    /// A summary lists the moments to jump to under it; off, it is the overview alone.
+    var showsKeyMoments: Bool { didSet { defaults.set(showsKeyMoments, forKey: Keys.keyMoments) } }
     private(set) var aiModels: [String: String] { didSet { defaults.set(aiModels, forKey: Keys.aiModels) } }
     var hasSeenOnboarding: Bool { didSet { defaults.set(hasSeenOnboarding, forKey: Keys.onboarding) } }
 
@@ -198,6 +200,7 @@ final class AppSettings {
         static let appIcon = "koda.appIcon"
         static let aiProvider = "koda.ai.provider"
         static let aiModels = "koda.ai.models"
+        static let keyMoments = "koda.ai.keyMoments"
         static let animatedBackground = "koda.player.animatedBackground"
         static let animatedArt = "koda.player.animatedArt"
         static let homeCharts = "koda.home.charts"
@@ -237,6 +240,7 @@ final class AppSettings {
         animatedArt = d.string(forKey: Keys.animatedArt).flatMap(AnimatedArt.init(rawValue:)) ?? .wifiOnly
         appIcon = d.string(forKey: Keys.appIcon).flatMap(AppIcon.init(rawValue:)) ?? .standard
         aiProvider = d.string(forKey: Keys.aiProvider).flatMap(AIProvider.init(rawValue:)) ?? .apple
+        showsKeyMoments = d.object(forKey: Keys.keyMoments) as? Bool ?? false
         aiModels = d.dictionary(forKey: Keys.aiModels) as? [String: String] ?? [:]
         showsChartsOnHome = d.object(forKey: Keys.homeCharts) as? Bool ?? true
         showsMixOnHome = d.object(forKey: Keys.homeMix) as? Bool ?? true
