@@ -1,5 +1,6 @@
 import Foundation
 @testable import KodaCore
+import Synchronization
 import Testing
 
 /// The cloud providers, against a network that never leaves the process: what is sent where
@@ -42,6 +43,15 @@ struct AIProviderTests {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [Stub.self]
         return AICloud(session: URLSession(configuration: configuration))
+    }
+
+    /// A streamed reply that writes `chunks` in turn, in `provider`'s own event shape.
+    private func events(_ chunks: [String], gemini: Bool = false) throws -> String {
+        try chunks.map { chunk in
+            let event: [String: Any] = gemini ? ["candidates": [["content": ["parts": [["text": chunk]]]]]]
+                                              : ["choices": [["delta": ["content": chunk]]]]
+            return "data: " + String(decoding: try JSONSerialization.data(withJSONObject: event), as: UTF8.self) + "\n\n"
+        }.joined() + (gemini ? "" : "data: [DONE]\n\n")
     }
 
     private func sentJSON() throws -> [String: Any] {
@@ -144,9 +154,8 @@ struct AIProviderTests {
     // MARK: Reading a reply
 
     @Test func replyJSONIsFoundInsideAFenceAndPassageNumbersCanBeText() async throws {
-        let wrapped = #"Sure!\n```json\n{\"answer\":\"Because.\",\"passages\":[3,\"[7]\",\"12\"]}\n```"#
-        let reader = CloudReader(provider: .openAI, model: "m", key: "k",
-                                 cloud: cloud(#"{"choices":[{"message":{"content":"\#(wrapped)"}}]}"#))
+        let wrapped = "Sure!\n```json\n{\"answer\":\"Because.\",\"passages\":[3,\"[7]\",\"12\"]}\n```"
+        let reader = CloudReader(provider: .openAI, model: "m", key: "k", cloud: cloud(try events([wrapped])))
         let answer = try await reader.answer("Question", instructions: "Rules") { _ in }
         #expect(answer == AnswerDraft(text: "Because.", passages: [3, 7, 12]))
         // The instructions tell the model the shape to reply in.
@@ -155,8 +164,8 @@ struct AIProviderTests {
     }
 
     @Test func summariesAndNotesAreRead() async throws {
-        let summary = CloudReader(provider: .groq, model: "m", key: "k", cloud: cloud(
-            #"{"choices":[{"message":{"content":"{\"overview\":\"About X.\",\"moments\":[{\"passage\":2,\"title\":\"Start\"},{\"passage\":5,\"title\":\"End\"}]}"}}]}"#))
+        let summary = CloudReader(provider: .groq, model: "m", key: "k", cloud: cloud(try events(
+            [#"{"overview":"About X.","moments":[{"passage":2,"title":"Start"},{"passage":5,"title":"End"}]}"#])))
         let draft = try await summary.summary("Summarize", instructions: "Rules") { _ in }
         #expect(draft == SummaryDraft(text: "About X.", moments: [MomentDraft(passage: 2, title: "Start"), MomentDraft(passage: 5, title: "End")]))
 
@@ -165,9 +174,9 @@ struct AIProviderTests {
         #expect(try await notes.notes("Question", instructions: "Rules") == [NoteDraft(passage: 4, fact: "He quit.")])
     }
 
-    @Test func aReplyThatIsNotJSONIsNotAnAnswer() async {
+    @Test func aReplyThatIsNotJSONIsNotAnAnswer() async throws {
         let reader = CloudReader(provider: .gemini, model: "m", key: "k",
-                                 cloud: cloud(#"{"candidates":[{"content":{"parts":[{"text":"I cannot help."}]}}]}"#))
+                                 cloud: cloud(try events(["I cannot help."], gemini: true)))
         await #expect(throws: AIError.badReply(.gemini)) {
             try await reader.answer("Question", instructions: "Rules") { _ in }
         }
@@ -178,5 +187,62 @@ struct AIProviderTests {
         await #expect(throws: ReadingError.contextExceeded) {
             try await reader.answer("Question", instructions: "Rules") { _ in }
         }
+    }
+
+    // MARK: Streaming
+
+    @Test func anAnswerShowsAsItIsWrittenThenCitesItsPassages() async throws {
+        let reader = CloudReader(provider: .openAI, model: "m", key: "k", cloud: cloud(try events(
+            [#"{"answer":"Bec"#, #"ause.","pass"#, #"ages":[3]}"#])))
+        let shown = Mutex<[String]>([])
+        let answer = try await reader.answer("Question", instructions: "Rules") { draft in shown.withLock { $0.append(draft.text) } }
+        #expect(shown.withLock { $0 } == ["Bec", "Because.", "Because."])
+        #expect(answer == AnswerDraft(text: "Because.", passages: [3]))
+        let body = try sentJSON()
+        #expect(body["stream"] as? Bool == true)
+        #expect(Stub.sent.last?.request.value(forHTTPHeaderField: "Accept") == "text/event-stream")
+    }
+
+    @Test func geminiStreamsFromItsOwnAddress() async throws {
+        let reader = CloudReader(provider: .gemini, model: "gemini-flash", key: "g-secret", cloud: cloud(try events(
+            [#"{"overview":"One "#, #"two.","moments":[]}"#], gemini: true)))
+        let shown = Mutex<[String]>([])
+        let draft = try await reader.summary("Summarize", instructions: "Rules") { piece in shown.withLock { $0.append(piece.text) } }
+        #expect(draft.text == "One two.")
+        #expect(shown.withLock { $0 } == ["One ", "One two."])
+        let request = try #require(Stub.sent.last?.request)
+        #expect(request.url?.absoluteString == "https://generativelanguage.googleapis.com/v1beta/models/gemini-flash:streamGenerateContent?alt=sse")
+        #expect(request.value(forHTTPHeaderField: "x-goog-api-key") == "g-secret")
+    }
+
+    @Test func aStreamedOverviewIsPlainText() async throws {
+        let reader = CloudReader(provider: .groq, model: "m", key: "k", cloud: cloud(try events(["  The video ", "is about X.\n"])))
+        let shown = Mutex<[String]>([])
+        let text = try await reader.overview("Overall", instructions: "Rules") { piece in shown.withLock { $0.append(piece) } }
+        #expect(text == "The video is about X.")
+        #expect(shown.withLock { $0 } == ["The video", "The video is about X."])
+        #expect(try sentJSON()["response_format"] == nil)
+    }
+
+    @Test func aStreamRefusedUpFrontIsToldApart() async {
+        let rejected = CloudReader(provider: .openAI, model: "m", key: "k", cloud: cloud(status: 401, "{}"))
+        await #expect(throws: AIError.rejected(.openAI)) { try await rejected.answer("Q", instructions: "R") { _ in } }
+        let blocked = CloudReader(provider: .gemini, model: "m", key: "k",
+                                  cloud: cloud(#"data: {"promptFeedback":{"blockReason":"SAFETY"}}"# + "\n\n"))
+        await #expect(throws: AIError.refused) { try await blocked.answer("Q", instructions: "R") { _ in } }
+    }
+
+    @Test func partialJSONTextIsReadWhileItIsOpen() {
+        func read(_ text: String) -> String? { PartialJSON.string(forKey: "answer", in: text) }
+        #expect(read(#"{"ans"#) == nil)
+        #expect(read(#"{"answer": "#) == nil)
+        #expect(read(#"{"answer": "Hel"#) == "Hel")
+        #expect(read(#"{"answer":"Say \"hi\"\nnow","passages":[1]}"#) == "Say \"hi\"\nnow")
+        // An escape cut short waits for the rest of it.
+        #expect(read(#"{"answer":"a\"#) == "a")
+        #expect(read(#"{"answer":"caf\u00"#) == "caf")
+        #expect(read(#"{"answer":"caf\u00e9"#) == "café")
+        #expect(read(#"{"answer":"\ud83d\ude00!"#) == "😀!")
+        #expect(read(#"{"answer":"\ud83d"#) == "")
     }
 }

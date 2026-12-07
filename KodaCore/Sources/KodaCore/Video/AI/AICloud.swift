@@ -52,29 +52,7 @@ public struct AICloud: Sendable {
     /// one JSON object.
     public func complete(_ provider: AIProvider, model: String, key: String, instructions: String, prompt: String,
                          json: Bool) async throws -> String {
-        guard let base = provider.baseURL else { throw AIError.badReply(provider) }
-        guard !model.isEmpty else { throw AIError.noModel(provider) }
-        var request: URLRequest
-        let body: [String: Any]
-        if provider.usesChatCompletions {
-            request = URLRequest(url: base.appending(path: "chat/completions"))
-            var chat: [String: Any] = ["model": model,
-                                       "messages": [["role": "system", "content": instructions], ["role": "user", "content": prompt]]]
-            if json, provider.supportsJSONMode { chat["response_format"] = ["type": "json_object"] }
-            body = chat
-        } else {
-            // The model is part of the address: only what a model name is made of may go in it.
-            let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.")
-            guard model.unicodeScalars.allSatisfy(allowed.contains) else { throw AIError.noModel(provider) }
-            request = URLRequest(url: base.appending(path: "models/\(model):generateContent"))
-            var gemini: [String: Any] = ["systemInstruction": ["parts": [["text": instructions]]],
-                                         "contents": [["role": "user", "parts": [["text": prompt]]]]]
-            if json { gemini["generationConfig"] = ["responseMimeType": "application/json"] }
-            body = gemini
-        }
-        request.httpMethod = "POST"
-        request.httpBody = try JSONSerialization.data(withJSONObject: body)
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let request = try replyRequest(provider, model: model, instructions: instructions, prompt: prompt, json: json, streaming: false)
         let reply = try JSON(data: try await send(request, provider: provider, key: key))
         let text: String?
         if provider.usesChatCompletions {
@@ -88,9 +66,99 @@ public struct AICloud: Sendable {
         return text
     }
 
+    /// The same as `complete`, as the model writes it: each piece of text arrives as it's
+    /// produced (server-sent events), so an answer can be shown while it is still being written.
+    public func stream(_ provider: AIProvider, model: String, key: String, instructions: String, prompt: String,
+                       json: Bool) -> AsyncThrowingStream<String, Error> {
+        AsyncThrowingStream { continuation in
+            let task = Task {
+                do {
+                    let built = try replyRequest(provider, model: model, instructions: instructions, prompt: prompt, json: json, streaming: true)
+                    let request = try authorized(built, provider: provider, key: key)
+                    let bytes: URLSession.AsyncBytes, response: URLResponse
+                    do {
+                        (bytes, response) = try await session.bytes(for: request)
+                    } catch {
+                        throw Self.transport(error)
+                    }
+                    let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                    guard (200..<300).contains(status) else {
+                        var body = Data()
+                        do {
+                            for try await byte in bytes {
+                                body.append(byte)
+                                if body.count >= 2_000 { break }
+                            }
+                        } catch {}
+                        throw Self.failure(status, body: body, provider: provider)
+                    }
+                    var wrote = false
+                    do {
+                        for try await line in bytes.lines {
+                            guard line.hasPrefix("data:") else { continue }
+                            let payload = line.dropFirst(5).trimmingCharacters(in: .whitespaces)
+                            if payload == "[DONE]" { break }
+                            guard let event = try? JSON(data: Data(payload.utf8)) else { continue }
+                            let piece: String
+                            if provider.usesChatCompletions {
+                                piece = event["choices"][0]["delta"]["content"].string ?? ""
+                            } else {
+                                if event["promptFeedback"]["blockReason"].exists { throw AIError.refused }
+                                piece = event["candidates"][0]["content"]["parts"].array.compactMap { $0["text"].string }.joined()
+                            }
+                            if !piece.isEmpty {
+                                wrote = true
+                                continuation.yield(piece)
+                            }
+                        }
+                    } catch {
+                        throw Self.transport(error)
+                    }
+                    guard wrote else { throw AIError.badReply(provider) }
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
     // MARK: Requests
 
-    private func send(_ request: URLRequest, provider: AIProvider, key: String) async throws -> Data {
+    /// The request that asks `provider`'s model for a reply (unsigned: see `authorized`).
+    private func replyRequest(_ provider: AIProvider, model: String, instructions: String, prompt: String, json: Bool,
+                              streaming: Bool) throws -> URLRequest {
+        guard let base = provider.baseURL else { throw AIError.badReply(provider) }
+        guard !model.isEmpty else { throw AIError.noModel(provider) }
+        var request: URLRequest
+        var body: [String: Any]
+        if provider.usesChatCompletions {
+            request = URLRequest(url: base.appending(path: "chat/completions"))
+            body = ["model": model,
+                    "messages": [["role": "system", "content": instructions], ["role": "user", "content": prompt]]]
+            if json, provider.supportsJSONMode { body["response_format"] = ["type": "json_object"] }
+            if streaming { body["stream"] = true }
+        } else {
+            // The model is part of the address: only what a model name is made of may go in it.
+            let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.")
+            guard model.unicodeScalars.allSatisfy(allowed.contains) else { throw AIError.noModel(provider) }
+            var url = base.appending(path: "models/\(model):\(streaming ? "streamGenerateContent" : "generateContent")")
+            if streaming { url.append(queryItems: [URLQueryItem(name: "alt", value: "sse")]) }
+            request = URLRequest(url: url)
+            body = ["systemInstruction": ["parts": [["text": instructions]]],
+                    "contents": [["role": "user", "parts": [["text": prompt]]]]]
+            if json { body["generationConfig"] = ["responseMimeType": "application/json"] }
+        }
+        request.httpMethod = "POST"
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if streaming { request.setValue("text/event-stream", forHTTPHeaderField: "Accept") }
+        return request
+    }
+
+    /// `request` with the key in a header, once it's known to go to the provider's own https host.
+    private func authorized(_ request: URLRequest, provider: AIProvider, key: String) throws -> URLRequest {
         guard !key.isEmpty else { throw AIError.missingKey(provider) }
         var request = request
         guard request.url?.scheme == "https", request.url?.host == provider.baseURL?.host else { throw AIError.badReply(provider) }
@@ -99,15 +167,24 @@ public struct AICloud: Sendable {
         } else {
             request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
         }
+        return request
+    }
+
+    /// What the caller should see of a failed transfer: a cancellation stays one, our own errors
+    /// pass, anything else is the network.
+    private static func transport(_ error: Error) -> Error {
+        if error is CancellationError || error is AIError { return error }
+        if let error = error as? URLError, error.code == .cancelled { return CancellationError() }
+        return AIError.network
+    }
+
+    private func send(_ request: URLRequest, provider: AIProvider, key: String) async throws -> Data {
+        let request = try authorized(request, provider: provider, key: key)
         let data: Data, response: URLResponse
         do {
             (data, response) = try await session.data(for: request)
-        } catch is CancellationError {
-            throw CancellationError()
-        } catch let error as URLError where error.code == .cancelled {
-            throw CancellationError()
         } catch {
-            throw AIError.network
+            throw Self.transport(error)
         }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else { throw Self.failure(status, body: data, provider: provider) }
