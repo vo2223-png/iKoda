@@ -415,6 +415,11 @@ struct TranscriptSheet: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
+                TranscriptLanguageMenu(model: model)
+                    .labelStyle(.iconOnly)
+                    .menuStyle(.button)
+                    .buttonStyle(.glass)
+                    .fixedSize()
                 Button("Done") { dismiss() }
                     .keyboardShortcut(.defaultAction)
             }
@@ -433,15 +438,14 @@ struct TranscriptSheet: View {
                 .toolbarTitleDisplayMode(.inline)
                 .searchable(text: $model.query, isPresented: $isSearching, prompt: "Search Transcript")
                 .toolbar {
+                    // The language sits top right whatever else the bar holds, as a glass button.
+                    ToolbarItem(placement: .primaryAction) { TranscriptLanguageMenu(model: model) }
                     if !model.matches.isEmpty {
                         ToolbarItemGroup(placement: .primaryAction) {
                             Button("Previous Match", systemImage: "chevron.up") { model.step(by: -1) }
                             Button("Next Match", systemImage: "chevron.down") { model.step(by: 1) }
                         }
                     } else {
-                        if model.tracks.count > 1 {
-                            ToolbarItem(placement: .primaryAction) { TranscriptLanguageMenu(model: model) }
-                        }
                         ToolbarItem(placement: .confirmationAction) {
                             Button("Done", systemImage: "checkmark") { dismiss() }
                         }
@@ -463,7 +467,8 @@ struct TranscriptSheet: View {
     }
 }
 
-/// The caption languages a video has, shown only when it has more than one.
+/// The caption languages a video has, the one being read ticked. YouTube's own machine
+/// translations (`tlang`) answer 429 without a PO token, so only the tracks it lists are offered.
 struct TranscriptLanguageMenu: View {
     let model: TranscriptModel
     @Environment(AppModel.self) private var app
@@ -480,7 +485,7 @@ struct TranscriptLanguageMenu: View {
             }
             .pickerStyle(.inline)
         } label: {
-            Label("Language", systemImage: "globe")
+            Label("Language", systemImage: "translate")
         }
     }
 }
@@ -514,11 +519,9 @@ struct MacTranscriptColumn: View {
                     .labelStyle(.iconOnly)
                     .fixedSize()
                 }
-                if model.tracks.count > 1 {
-                    TranscriptLanguageMenu(model: model)
-                        .labelStyle(.iconOnly)
-                        .fixedSize()
-                }
+                TranscriptLanguageMenu(model: model)
+                    .labelStyle(.iconOnly)
+                    .fixedSize()
             }
             TranscriptReader(model: model, video: video, playback: playback, inset: 0)
         }
