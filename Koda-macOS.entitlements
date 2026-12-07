@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- The Keychain that iCloud Keychain syncs (the AI providers' API keys) is open only to an app
+	     signed by a team: an ad-hoc signature has no access group and the Keychain refuses it. -->
+	<key>keychain-access-groups</key>
+	<array>
+		<string>$(AppIdentifierPrefix)com.vullnetosmani.koda</string>
+	</array>
+</dict>
+</plist>

@@ -38,6 +38,9 @@ public struct AIKeyStore: Sendable {
             return .found(key)
         }
         if let data = try? Data(contentsOf: fallback(provider)), let key = String(data: data, encoding: .utf8), !key.isEmpty {
+            // A key kept in a file while the Keychain was closed to this build moves into it the
+            // first time it can (saving removes the file), so it starts syncing.
+            save(key, for: provider)
             return .found(key)
         }
         return status == errSecItemNotFound || status == errSecMissingEntitlement || status == errSecSuccess ? .missing : .unreadable
