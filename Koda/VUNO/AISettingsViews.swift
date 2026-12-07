@@ -149,3 +149,16 @@ struct MacAIPane: View {
         }
     }
 }
+
+extension AIProvider {
+    /// What stands for the provider beside its name.
+    var symbol: String {
+        switch self {
+        case .apple: "apple.intelligence"
+        case .openAI: "sparkle"
+        case .gemini: "sparkles"
+        case .groq: "bolt.fill"
+        case .nvidia: "cpu"
+        }
+    }
+}

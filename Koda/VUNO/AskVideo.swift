@@ -233,51 +233,88 @@ struct AskVideoView: View {
         .animation(.smooth, value: model.isAnswering)
     }
 
-    /// Where the transcript goes, always in sight, and the way to change it: a provider, and for the
-    /// cloud ones a model from what their key can use.
+    /// Who reads the video and where the transcript goes, always in sight, and the way to change
+    /// both: a glass pill that opens a menu of providers and, for a cloud one, its models.
     private var providerMenu: some View {
         @Bindable var settings = app.settings
         let provider = settings.aiProvider
         return Menu {
-            Picker("Provider", selection: $settings.aiProvider) {
-                ForEach(AIProvider.allCases) { choice in
-                    Text(choice.isCloud && !app.ai.hasKey(choice) ? "\(choice.title) (No Key)" : choice.title).tag(choice)
-                }
+            Section("On This Device") {
+                providerButton(.apple)
             }
-            .pickerStyle(.inline)
+            Section("Cloud") {
+                ForEach(AIProvider.allCases.filter(\.isCloud)) { providerButton($0) }
+            }
             if provider.isCloud, app.ai.hasKey(provider) {
                 let models = app.ai.models[provider] ?? []
                 let chosen = settings.aiModel(for: provider)
-                Menu("Model") {
+                Section("\(provider.title) Model") {
                     Picker("Model", selection: Binding(get: { chosen }, set: { settings.setAIModel($0, for: provider) })) {
                         if !chosen.isEmpty, !models.contains(chosen) { Text(chosen).tag(chosen) }
                         ForEach(models, id: \.self) { Text($0).tag($0) }
                     }
-                    .pickerStyle(.inline)
+                    .pickerStyle(.menu)
                     if models.isEmpty {
-                        Text(app.ai.loading.contains(provider) ? "Loading…" : "No models")
+                        Text(app.ai.loading.contains(provider) ? "Loading Models…" : "No Models Found")
+                    }
+                    Button("Reload Models", systemImage: "arrow.clockwise") {
+                        Task { await app.ai.loadModels(provider, refresh: true) }
                     }
                 }
             }
         } label: {
-            Label(providerSummary(provider), systemImage: provider.isCloud ? "icloud" : "apple.intelligence")
-                .font(.scaled(.caption))
-                .foregroundStyle(.secondary)
+            HStack(spacing: 10) {
+                Image(systemName: provider.symbol)
+                    .font(.scaledSystem(size: 15, weight: .semibold))
+                    .symbolRenderingMode(provider.isCloud ? .hierarchical : .multicolor)
+                    .frame(width: 30, height: 30)
+                    .background(.quaternary, in: .circle)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(providerTitle(provider))
+                        .font(.scaled(.footnote).weight(.semibold))
+                        .foregroundStyle(.primary)
+                    Text(provider.isCloud ? "Transcript is sent to \(provider.title)" : "Stays on this device")
+                        .font(.scaled(.caption2))
+                        .foregroundStyle(.secondary)
+                }
                 .lineLimit(1)
-                .contentShape(.rect)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.scaledSystem(size: 10, weight: .semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(.leading, 5)
+            .padding(.trailing, 12)
+            .padding(.vertical, 5)
+            .contentShape(.capsule)
         }
         .menuStyle(.button)
         .buttonStyle(.plain)
-        .menuIndicator(.visible)
-        .padding(.horizontal, 6)
+        .menuIndicator(.hidden)
+        .glassEffect(.regular.interactive(), in: .capsule)
         .task(id: provider) { await app.ai.loadModels(provider) }
-        .accessibilityLabel("Provider: \(providerSummary(provider))")
+        .accessibilityLabel("Reads with \(providerTitle(provider))")
+        .accessibilityHint("Choose the provider and model")
     }
 
-    private func providerSummary(_ provider: AIProvider) -> String {
-        guard provider.isCloud else { return "Read on this device by Apple Intelligence" }
+    private func providerButton(_ choice: AIProvider) -> some View {
+        let usable = !choice.isCloud || app.ai.hasKey(choice)
+        return Button {
+            app.settings.aiProvider = choice
+        } label: {
+            if app.settings.aiProvider == choice {
+                Label(choice.title, systemImage: "checkmark")
+            } else {
+                Text(usable ? choice.title : "\(choice.title) (Add Key in Settings)")
+            }
+        }
+        .disabled(!usable)
+    }
+
+    /// The provider, and for a cloud one the model it will use.
+    private func providerTitle(_ provider: AIProvider) -> String {
+        guard provider.isCloud else { return provider.title }
         let model = app.settings.aiModel(for: provider)
-        return "Transcript sent to \(provider.title)" + (model.isEmpty ? "" : " · \(model)")
+        return model.isEmpty ? "\(provider.title) · Choose a Model" : "\(provider.title) · \(model)"
     }
 
     private func ask(_ question: VideoQuestion) {
@@ -365,6 +402,9 @@ private struct ExchangeView: View {
                     }
                     .buttonStyle(.glass)
                     .controlSize(.small)
+                    Text("Or pick another provider or model below.")
+                        .font(.scaled(.footnote))
+                        .foregroundStyle(.tertiary)
                 }
             }
         }
