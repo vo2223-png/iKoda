@@ -288,6 +288,7 @@ struct AskVideoView: View {
             .contentShape(.capsule)
         }
         .menuStyle(.button)
+        .menuOrder(.fixed)
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .glassEffect(.regular.interactive(), in: .capsule)
