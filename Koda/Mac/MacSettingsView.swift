@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 
 /// A part of the Mac's Settings window.
 enum MacSettingsPane: String, CaseIterable, Identifiable {
-    case profile, playback, lyrics, appearance, lastFM, discord, privacy, storage, backup, about
+    case profile, playback, lyrics, assistant, appearance, lastFM, discord, privacy, storage, backup, about
 
     var id: Self { self }
 
@@ -14,6 +14,7 @@ enum MacSettingsPane: String, CaseIterable, Identifiable {
         case .profile: "Profiles"
         case .playback: "Playback"
         case .lyrics: "Lyrics"
+        case .assistant: "Ask This Video"
         case .appearance: "Appearance"
         case .lastFM: "Last.fm"
         case .discord: "Discord"
@@ -29,6 +30,7 @@ enum MacSettingsPane: String, CaseIterable, Identifiable {
         case .profile: "person.crop.circle.fill"
         case .playback: "play.fill"
         case .lyrics: "quote.bubble.fill"
+        case .assistant: "apple.intelligence"
         case .appearance: "circle.lefthalf.filled"
         case .lastFM: "dot.radiowaves.left.and.right"
         case .discord: "bubble.left.and.bubble.right.fill"
@@ -44,6 +46,7 @@ enum MacSettingsPane: String, CaseIterable, Identifiable {
         case .profile: .accentColor
         case .playback: .indigo
         case .lyrics: .purple
+        case .assistant: .pink
         case .appearance: .blue
         case .lastFM: .red
         case .discord: Color(red: 0.345, green: 0.396, blue: 0.949)
@@ -140,6 +143,7 @@ struct MacSettingsView: View {
         case .playback: MacPlaybackPane()
         case .lyrics: MacLyricsPane()
         case .appearance: MacAppearancePane()
+        case .assistant: MacAIPane()
         case .lastFM: MacLastFMPane()
         case .discord: MacDiscordPane()
         case .privacy: MacPrivacyPane()

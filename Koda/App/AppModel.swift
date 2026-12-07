@@ -27,6 +27,8 @@ final class AppModel {
     let lastFM: LastFM
     /// The video player, beside the songs' (Koda/Video).
     let videos: VideoPlayback
+    /// The API keys and model lists of the cloud AI providers (Koda/VUNO/AIAccess.swift).
+    let ai: AIAccess
     /// The playing song on Discord; the Mac only, where the Discord app takes it from Koda directly.
     let discord: DiscordPresence?
 
@@ -163,6 +165,7 @@ final class AppModel {
         }
         player = Player(music: music, storageDirectory: directory)
         videos = VideoPlayback(music: music)
+        ai = AIAccess(directory: directory)
         // Before profiles the name lived in the defaults and the library at the top of the folder;
         // the roster moves both into the first profile.
         roster = ProfileRoster(root: directory, legacyName: UserDefaults.standard.string(forKey: "koda.profile.name"))

@@ -183,11 +183,21 @@ final class AppSettings {
     /// In full screen on the iPhone, sliding up and down the left half sets the brightness.
     var swipesForBrightness: Bool { didSet { defaults.set(swipesForBrightness, forKey: Keys.videoBrightness) } }
     /// The welcome and taste setup have been offered on this device, finished or skipped.
+    /// Which model reads videos for Ask This Video and Summarize (`AIProvider`), and the model
+    /// picked for each cloud provider, by provider id.
+    var aiProvider: AIProvider { didSet { defaults.set(aiProvider.rawValue, forKey: Keys.aiProvider) } }
+    private(set) var aiModels: [String: String] { didSet { defaults.set(aiModels, forKey: Keys.aiModels) } }
     var hasSeenOnboarding: Bool { didSet { defaults.set(hasSeenOnboarding, forKey: Keys.onboarding) } }
+
+    func aiModel(for provider: AIProvider) -> String { aiModels[provider.rawValue] ?? "" }
+
+    func setAIModel(_ model: String, for provider: AIProvider) { aiModels[provider.rawValue] = model }
 
     private enum Keys {
         static let theme = "koda.theme"
         static let appIcon = "koda.appIcon"
+        static let aiProvider = "koda.ai.provider"
+        static let aiModels = "koda.ai.models"
         static let animatedBackground = "koda.player.animatedBackground"
         static let animatedArt = "koda.player.animatedArt"
         static let homeCharts = "koda.home.charts"
@@ -226,6 +236,8 @@ final class AppSettings {
         // Wi-Fi only to begin with: a new album's loop is a few megabytes, about a song's worth.
         animatedArt = d.string(forKey: Keys.animatedArt).flatMap(AnimatedArt.init(rawValue:)) ?? .wifiOnly
         appIcon = d.string(forKey: Keys.appIcon).flatMap(AppIcon.init(rawValue:)) ?? .standard
+        aiProvider = d.string(forKey: Keys.aiProvider).flatMap(AIProvider.init(rawValue:)) ?? .apple
+        aiModels = d.dictionary(forKey: Keys.aiModels) as? [String: String] ?? [:]
         showsChartsOnHome = d.object(forKey: Keys.homeCharts) as? Bool ?? true
         showsMixOnHome = d.object(forKey: Keys.homeMix) as? Bool ?? true
         previewsVideosOnHover = d.object(forKey: Keys.videoHoverPreview) as? Bool ?? true

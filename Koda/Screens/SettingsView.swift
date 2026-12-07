@@ -131,6 +131,15 @@ struct SettingsView: View {
                             }
                         }
                     }
+                    NavigationLink {
+                        AISettingsView()
+                    } label: {
+                        LabeledContent {
+                            Text(settings.aiProvider.title)
+                        } label: {
+                            SettingLabel("Ask This Video", systemImage: "apple.intelligence", tint: .pink)
+                        }
+                    }
                     Toggle(isOn: $settings.animatesPlayerBackground) {
                         SettingLabel("Moving Player Colours", systemImage: "wand.and.stars", tint: .orange)
                     }

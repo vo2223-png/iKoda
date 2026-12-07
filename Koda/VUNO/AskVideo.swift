@@ -1,12 +1,10 @@
 import AVFoundation
 import KodaCore
 import SwiftUI
-#if canImport(FoundationModels)
-import FoundationModels
-#endif
 
-/// Ask This Video (from VUNO): questions about the video answered from its transcript by Apple
-/// Intelligence on the device (`TranscriptAssistant`), each answer with the moments it comes
+/// Ask This Video (from VUNO): questions about the video answered from its transcript by the
+/// provider the listener picked (Apple Intelligence on the device, or a cloud provider with their
+/// own key; `TranscriptAssistant`), each answer with the moments it comes
 /// from, which play the video there. Summarize gives an overview and the key moments, as a
 /// summarizer does. Shares the watch page's `TranscriptModel`, so the transcript loads once.
 @MainActor
@@ -34,12 +32,19 @@ final class AskModel: Identifiable {
     var videoId: String { transcript.videoId }
     var isAnswering: Bool { exchanges.last.map { !$0.isDone } ?? false }
 
-    func ask(_ question: VideoQuestion, music: YouTubeMusic) {
+    func ask(_ question: VideoQuestion, music: YouTubeMusic, reader makeReader: () throws -> any ReadingModel) {
         guard !isAnswering else { return }
         if case .question(let text) = question, text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return }
         draft = ""
         exchanges.append(Exchange(question: question))
         let index = exchanges.count - 1
+        let reader: any ReadingModel
+        do {
+            reader = try makeReader()
+        } catch {
+            finish(index, failure: error.localizedDescription)
+            return
+        }
         work = Task {
             await transcript.loadIfNeeded(music: music)
             guard let loaded = transcript.state.value else {
@@ -47,7 +52,7 @@ final class AskModel: Identifiable {
                 return
             }
             do {
-                for try await update in TranscriptAssistant.ask(question, transcript: loaded, language: SyncedLyrics.listenerLanguage) {
+                for try await update in TranscriptAssistant.ask(question, transcript: loaded, language: SyncedLyrics.listenerLanguage, reader: reader) {
                     switch update {
                     case .reading(let done, let total): exchanges[index].reading = (done, total)
                     case .answer(let answer):
@@ -60,7 +65,7 @@ final class AskModel: Identifiable {
             } catch is CancellationError {
                 finish(index, failure: nil)
             } catch {
-                finish(index, failure: Self.message(for: error))
+                finish(index, failure: error.localizedDescription)
             }
         }
     }
@@ -75,30 +80,7 @@ final class AskModel: Identifiable {
         exchanges[index].failure = failure
         exchanges[index].isDone = true
     }
-
-    private static func message(for error: Error) -> String {
-        #if canImport(FoundationModels)
-        if let error = error as? LanguageModelErrorDescribing { return error.askDescription }
-        #endif
-        return error.localizedDescription
-    }
 }
-
-#if canImport(FoundationModels)
-private protocol LanguageModelErrorDescribing { var askDescription: String { get } }
-
-extension LanguageModelSession.GenerationError: LanguageModelErrorDescribing {
-    fileprivate var askDescription: String {
-        switch self {
-        case .guardrailViolation, .refusal: "Apple Intelligence won't answer this one. Try asking another way."
-        case .unsupportedLanguageOrLocale: "Apple Intelligence doesn't read this video's language yet."
-        case .exceededContextWindowSize: "This video is too long to read."
-        case .assetsUnavailable: "Apple Intelligence isn't ready yet. Try again in a moment."
-        default: "Something went wrong. Try again."
-        }
-    }
-}
-#endif
 
 // MARK: - The view
 
@@ -116,18 +98,25 @@ struct AskVideoView: View {
     @FocusState private var fieldFocused: Bool
 
     var body: some View {
-        switch TranscriptAssistant.availability {
-        case .available: conversation
-        case .notEnabled:
-            ContentUnavailableView("Apple Intelligence Is Off", systemImage: "apple.intelligence",
-                                   description: Text("Turn on Apple Intelligence in Settings to ask about videos."))
-        case .notReady:
-            ContentUnavailableView("Apple Intelligence Isn't Ready", systemImage: "apple.intelligence",
-                                   description: Text("It's still getting ready on this device. Try again soon."))
-        case .unsupported:
-            ContentUnavailableView("Not Available", systemImage: "apple.intelligence",
-                                   description: Text("Asking about videos needs a device with Apple Intelligence."))
+        if app.settings.aiProvider == .apple {
+            switch OnDeviceReader.availability {
+            case .available: conversation
+            case .notEnabled:
+                unavailable("Apple Intelligence Is Off", "Turn on Apple Intelligence in Settings, or pick another provider below.")
+            case .notReady:
+                unavailable("Apple Intelligence Isn't Ready", "It's still getting ready on this device. Try again soon, or pick another provider below.")
+            case .unsupported:
+                unavailable("Apple Intelligence Isn't Available", "This device can't run it. Pick another provider below.")
+            }
+        } else {
+            conversation
         }
+    }
+
+    /// Why the on-device model can't answer, with the provider menu still in reach.
+    private func unavailable(_ title: String, _ message: String) -> some View {
+        ContentUnavailableView(title, systemImage: "apple.intelligence", description: Text(message))
+            .safeAreaBar(edge: .bottom) { providerMenu.padding(.horizontal, inset == 0 ? 0 : 14).padding(.vertical, 10) }
     }
 
     private var conversation: some View {
@@ -160,7 +149,7 @@ struct AskVideoView: View {
                 .symbolRenderingMode(.multicolor)
             VStack(alignment: .leading, spacing: 6) {
                 Text("Ask About This Video").font(.scaled(.title2).bold())
-                Text("Answers come from the video's transcript and point to the moments they're from. Apple Intelligence reads it on this device.")
+                Text("Answers come from the video's transcript and point to the moments they're from.")
                     .font(.scaled(.subheadline))
                     .foregroundStyle(.secondary)
             }
@@ -174,7 +163,7 @@ struct AskVideoView: View {
 
     private func suggestion(_ title: String, systemImage: String, _ question: VideoQuestion) -> some View {
         Button {
-            model.ask(question, music: app.music)
+            ask(question)
         } label: {
             Label(title, systemImage: systemImage)
                 .font(.scaled(.subheadline).weight(.semibold))
@@ -189,7 +178,9 @@ struct AskVideoView: View {
     private var field: some View {
         @Bindable var model = model
         let empty = model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        return HStack(spacing: 8) {
+        return VStack(alignment: .leading, spacing: 6) {
+            providerMenu
+            HStack(spacing: 8) {
             TextField("Ask about this video", text: $model.draft)
                 .textFieldStyle(.plain)
                 .focused($fieldFocused)
@@ -212,14 +203,68 @@ struct AskVideoView: View {
                     .foregroundStyle(empty ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.tint))
                     .disabled(empty)
             }
+            }
         }
         .padding(.horizontal, inset == 0 ? 0 : 14)
         .padding(.vertical, 10)
         .animation(.smooth, value: model.isAnswering)
     }
 
+    /// Where the transcript goes, always in sight, and the way to change it: a provider, and for the
+    /// cloud ones a model from what their key can use.
+    private var providerMenu: some View {
+        @Bindable var settings = app.settings
+        let provider = settings.aiProvider
+        return Menu {
+            Picker("Provider", selection: $settings.aiProvider) {
+                ForEach(AIProvider.allCases) { choice in
+                    Text(choice.isCloud && !app.ai.hasKey(choice) ? "\(choice.title) (No Key)" : choice.title).tag(choice)
+                }
+            }
+            .pickerStyle(.inline)
+            if provider.isCloud, app.ai.hasKey(provider) {
+                let models = app.ai.models[provider] ?? []
+                let chosen = settings.aiModel(for: provider)
+                Menu("Model") {
+                    Picker("Model", selection: Binding(get: { chosen }, set: { settings.setAIModel($0, for: provider) })) {
+                        if !chosen.isEmpty, !models.contains(chosen) { Text(chosen).tag(chosen) }
+                        ForEach(models, id: \.self) { Text($0).tag($0) }
+                    }
+                    .pickerStyle(.inline)
+                    if models.isEmpty {
+                        Text(app.ai.loading.contains(provider) ? "Loading…" : "No models")
+                    }
+                }
+            }
+        } label: {
+            Label(providerSummary(provider), systemImage: provider.isCloud ? "icloud" : "apple.intelligence")
+                .font(.scaled(.caption))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .contentShape(.rect)
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.visible)
+        .padding(.horizontal, 6)
+        .task(id: provider) { await app.ai.loadModels(provider) }
+        .accessibilityLabel("Provider: \(providerSummary(provider))")
+    }
+
+    private func providerSummary(_ provider: AIProvider) -> String {
+        guard provider.isCloud else { return "Read on this device by Apple Intelligence" }
+        let model = app.settings.aiModel(for: provider)
+        return "Transcript sent to \(provider.title)" + (model.isEmpty ? "" : " · \(model)")
+    }
+
+    private func ask(_ question: VideoQuestion) {
+        let provider = app.settings.aiProvider
+        let name = app.settings.aiModel(for: provider)
+        model.ask(question, music: app.music) { try app.ai.reader(for: provider, model: name) }
+    }
+
     private func send() {
-        model.ask(.question(model.draft), music: app.music)
+        ask(.question(model.draft))
     }
 
     private func play(_ moment: VideoMoment) {

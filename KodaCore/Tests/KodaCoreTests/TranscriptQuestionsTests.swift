@@ -56,16 +56,15 @@ struct TranscriptQuestionsTests {
     }
 }
 
-#if canImport(FoundationModels)
 /// The real on-device model on the real transcript. Run with
 /// `KODA_LIVE=1 swift test --filter LiveTranscriptQuestions` on a Mac with Apple Intelligence on.
-@Suite(.enabled(if: ProcessInfo.processInfo.environment["KODA_LIVE"] == "1" && TranscriptAssistant.availability == .available))
+@Suite(.enabled(if: ProcessInfo.processInfo.environment["KODA_LIVE"] == "1" && OnDeviceReader.availability == .available))
 struct LiveTranscriptQuestions {
     private func final(_ question: VideoQuestion, transcript: Transcript,
                        sectionWords: Int? = nil) async throws -> (VideoAnswer, sectionsRead: Int) {
         var answer = VideoAnswer(), total = 0
         for try await update in TranscriptAssistant.ask(question, transcript: transcript, language: .init(identifier: "en"),
-                                                        sectionWords: sectionWords) {
+                                                        reader: OnDeviceReader(), sectionWords: sectionWords) {
             switch update {
             case .reading(_, let count): total = count
             case .answer(let partial): answer = partial
@@ -101,4 +100,3 @@ struct LiveTranscriptQuestions {
         #expect(!answer.text.isEmpty && !answer.moments.isEmpty)
     }
 }
-#endif

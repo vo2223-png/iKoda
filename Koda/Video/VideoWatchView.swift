@@ -353,7 +353,9 @@ struct VideoWatchView: View {
     private var offersTranscript: Bool { playback.current?.id == video.id && !playback.captionTracks.isEmpty }
     /// Ask needs a transcript and a device that can run Apple Intelligence (shown when it's only
     /// turned off, to say so).
-    private var offersAsk: Bool { offersTranscript && TranscriptAssistant.availability != .unsupported }
+    private var offersAsk: Bool {
+        offersTranscript && (OnDeviceReader.availability != .unsupported || AIProvider.allCases.contains { $0.isCloud && app.ai.hasKey($0) })
+    }
 
     /// Beside the video in a wide Mac window, as Transcript is; a sheet everywhere else.
     private func openAsk() {
