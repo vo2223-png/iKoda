@@ -27,13 +27,12 @@ final class TranscriptModel: Identifiable {
     private(set) var translatesInto: Locale.Language?
     /// Asks the view's `translationTask` to translate the passages.
     var translationRequest: TranslationSession.Configuration?
-    /// Each passage's translated text by id, set by the translation.
-    var translations: [Int: String] = [:] {
-        didSet { translated = Self.translate(state.value, with: translations); findMatches() }
-    }
     /// The transcript in the translated language: the same passages and times, its words timed by
-    /// estimate (a translation has no word times of its own).
-    private(set) var translated: Transcript?
+    /// estimate (a translation has no word times of its own). Built off the main actor, where the
+    /// passages are translated, so a long transcript arriving never holds up the page.
+    private(set) var translated: Transcript? {
+        didSet { findMatches() }
+    }
     /// What the reader shows: the translation once it's there, else the track.
     var shown: Transcript? { translated ?? state.value }
     /// The passage being spoken; nil before the first, or while another video plays.
@@ -109,7 +108,7 @@ final class TranscriptModel: Identifiable {
     func stopTranslating() {
         translatesInto = nil
         translationRequest = nil
-        translations = [:]
+        translated = nil
     }
 
     /// Where a translation attempt ended with nothing: back to the track as it is.
@@ -122,8 +121,9 @@ final class TranscriptModel: Identifiable {
     /// reorders words), so on a track that has them the words are spread over the time the passage
     /// was spoken, by length: the fill sweeps through at the speaker's pace, close to where they are
     /// but never exact.
-    private static func translate(_ transcript: Transcript?, with texts: [Int: String]) -> Transcript? {
-        guard var transcript, !texts.isEmpty else { return nil }
+    nonisolated private static func translate(_ transcript: Transcript, with texts: [Int: String]) -> Transcript? {
+        var transcript = transcript
+        guard !texts.isEmpty else { return nil }
         let timed = transcript.isWordTimed
         transcript.paragraphs = transcript.paragraphs.map { paragraph in
             guard let text = texts[paragraph.id] else { return paragraph }
@@ -146,7 +146,7 @@ final class TranscriptModel: Identifiable {
     /// Text cut into the pieces that light one at a time: its words, and where a word is too long
     /// to be one (Japanese and Chinese have no spaces) the pieces the system's tokenizer finds, each
     /// keeping the punctuation after it.
-    private static func pieces(of text: String) -> [String] {
+    nonisolated private static func pieces(of text: String) -> [String] {
         text.split(whereSeparator: \.isWhitespace).flatMap { word -> [String] in
             guard word.count > 12 else { return [String(word)] }
             // The tokenizer's positions belong to its own string, not to the substring's source.
@@ -164,8 +164,8 @@ final class TranscriptModel: Identifiable {
 
     /// The session is the system's and isn't sendable, so the passages are translated outside the
     /// main actor, in a closure made here, and only the results come back to it.
-    nonisolated static func translator(_ paragraphs: [TranscriptParagraph], model: TranscriptModel) -> @concurrent (TranslationSession) async -> Void {
-        let texts = paragraphs.map { ($0.id, $0.text) }
+    nonisolated static func translator(_ original: Transcript, model: TranscriptModel) -> @concurrent (TranslationSession) async -> Void {
+        let texts = original.paragraphs.map { ($0.id, $0.text) }
         return { @concurrent session in
             let requests = texts.filter { !$0.1.trimmingCharacters(in: .whitespaces).isEmpty }
                 .map { TranslationSession.Request(sourceText: $0.1, clientIdentifier: String($0.0)) }
@@ -185,12 +185,12 @@ final class TranscriptModel: Identifiable {
                     found[id] = response.targetText
                 }
             }
-            let translated = found
+            let translated = translate(original, with: found)
             await MainActor.run {
-                if translated.isEmpty {
-                    model.translationFailed()
+                if let translated {
+                    withAnimation(.smooth) { model.translated = translated }
                 } else {
-                    withAnimation(.smooth) { model.translations = translated }
+                    model.translationFailed()
                 }
             }
         }
@@ -269,7 +269,7 @@ struct TranscriptReader: View {
                     .background {
                         TranscriptClock(model: model, transcript: transcript, playback: playback)
                     }
-                    .translationTask(model.translationRequest, action: TranscriptModel.translator(original.paragraphs, model: model))
+                    .translationTask(model.translationRequest, action: TranscriptModel.translator(original, model: model))
             }
         }
         .task { await model.loadIfNeeded(music: app.music) }

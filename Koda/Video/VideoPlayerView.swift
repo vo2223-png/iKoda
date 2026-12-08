@@ -98,13 +98,19 @@ struct VideoPlayerView: View {
         }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
         .clipShape(UnevenRoundedRectangle(cornerRadii: cornerRadii, style: .continuous))
-        // Cast by a plain shape behind the picture, never by the picture itself: a shadow of moving
-        // video would be worked out again for every frame.
+        // Cast by a plain shape behind the picture, never by the picture itself, and drawn once into
+        // a picture of its own: as a layer shadow it would be rendered again for every video frame.
+        // The picture reaches only as far below as the shadow falls (and not above or beside, where
+        // the screen's edges or the player hide it), which keeps it small.
         .background {
             if let shadow {
+                let reach = shadow.distance * 6
                 UnevenRoundedRectangle(cornerRadii: cornerRadii, style: .continuous)
                     .fill(.black)
                     .shadow(color: .black.opacity(shadow.opacity), radius: shadow.distance * 1.5, y: shadow.distance)
+                    .padding(.bottom, reach)
+                    .drawingGroup()
+                    .padding(.bottom, -reach)
             }
         }
         .offset(y: pullDown)
