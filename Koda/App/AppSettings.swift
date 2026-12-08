@@ -184,6 +184,8 @@ final class AppSettings {
     var swipesForBrightness: Bool { didSet { defaults.set(swipesForBrightness, forKey: Keys.videoBrightness) } }
     /// The video on the iPhone's watch page with the screen's own rounded corners.
     var roundsPlayerCorners: Bool { didSet { defaults.set(roundsPlayerCorners, forKey: Keys.videoRounded) } }
+    /// How round the player's bottom corners are, in points; its top stays square.
+    var playerCornerRadius: Double { didSet { defaults.set(playerCornerRadius, forKey: Keys.videoCornerRadius) } }
     /// The video on the iPhone's watch page up against the top of the screen, under the status bar.
     var playerAtTop: Bool { didSet { defaults.set(playerAtTop, forKey: Keys.videoAtTop) } }
     /// The welcome and taste setup have been offered on this device, finished or skipped.
@@ -235,6 +237,7 @@ final class AppSettings {
         static let videoHoldSpeed = "koda.video.holdSpeed"
         static let videoBrightness = "koda.video.brightnessSwipe"
         static let videoRounded = "koda.video.roundedPlayer"
+        static let videoCornerRadius = "koda.video.cornerRadius"
         static let videoAtTop = "koda.video.playerAtTop"
     }
 
@@ -280,6 +283,7 @@ final class AppSettings {
         holdsToSpeedUp = d.object(forKey: Keys.videoHoldSpeed) as? Bool ?? true
         swipesForBrightness = d.object(forKey: Keys.videoBrightness) as? Bool ?? true
         roundsPlayerCorners = d.bool(forKey: Keys.videoRounded)
+        playerCornerRadius = d.object(forKey: Keys.videoCornerRadius) as? Double ?? 32
         playerAtTop = d.bool(forKey: Keys.videoAtTop)
     }
 

@@ -117,11 +117,12 @@ struct VideoWatchView: View {
 
     private var phoneBody: some View {
         let atTop = app.settings.playerAtTop
+        let playerRadius = app.settings.roundsPlayerCorners ? app.settings.playerCornerRadius : 0
         return VStack(spacing: 0) {
             VideoPlayerView(playback: playback, video: shown, onBack: { dismiss() }, onMinimize: { dismiss() },
                             topInset: atTop ? safeTop : 0)
                 .aspectRatio(16 / 9, contentMode: .fit)
-                .clipShape(app.settings.roundsPlayerCorners ? AnyShape(ConcentricRectangle(corners: .concentric(minimum: 20), isUniform: true)) : AnyShape(Rectangle()))
+                .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: playerRadius, bottomTrailingRadius: playerRadius, style: .continuous))
                 .zIndex(1)
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
