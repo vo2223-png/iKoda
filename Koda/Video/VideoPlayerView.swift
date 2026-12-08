@@ -30,6 +30,9 @@ struct VideoPlayerView: View {
     var onMinimize: (() -> Void)?
     /// How far the picture reaches up under the status bar, which the controls stay clear of.
     var topInset: CGFloat = 0
+    /// The inline player's bottom corners (Rounded Player). Clipped here, before the swipe's offset,
+    /// so the picture that follows a finger down keeps its shape instead of being cut at its old frame.
+    var bottomCornerRadius: CGFloat = 0
 
     @Environment(AppModel.self) private var app
     @State private var showsControls = true
@@ -92,6 +95,7 @@ struct VideoPlayerView: View {
             }
         }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
+        .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: bottomCornerRadius, bottomTrailingRadius: bottomCornerRadius, style: .continuous))
         .offset(y: pullDown)
         .onContinuousHover { phase in
             if case .active = phase { reveal() }
