@@ -33,6 +33,8 @@ struct VideoPlayerView: View {
     /// The inline player's corners (Rounded Player). Clipped here, before the swipe's offset, so the
     /// picture that follows a finger down keeps its shape instead of being cut at its old frame.
     var cornerRadii = RectangleCornerRadii()
+    /// The inline player's shadow (Player Shadow): how dark and how far it drops.
+    var shadow: (opacity: Double, distance: CGFloat)?
 
     @Environment(AppModel.self) private var app
     @State private var showsControls = true
@@ -96,6 +98,15 @@ struct VideoPlayerView: View {
         }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
         .clipShape(UnevenRoundedRectangle(cornerRadii: cornerRadii, style: .continuous))
+        // Cast by a plain shape behind the picture, never by the picture itself: a shadow of moving
+        // video would be worked out again for every frame.
+        .background {
+            if let shadow {
+                UnevenRoundedRectangle(cornerRadii: cornerRadii, style: .continuous)
+                    .fill(.black)
+                    .shadow(color: .black.opacity(shadow.opacity), radius: shadow.distance * 1.5, y: shadow.distance)
+            }
+        }
         .offset(y: pullDown)
         .onContinuousHover { phase in
             if case .active = phase { reveal() }

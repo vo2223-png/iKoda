@@ -30,15 +30,27 @@ final class Typography {
     var heading: AppFont? { didSet { save(heading, for: .heading) } }
     var code: AppFont? { didSet { save(code, for: .code) } }
 
-    /// Every choice that's in this build, in the order the pickers list them.
-    let available: [AppFont]
+    /// Every choice that's in this build, in the order the pickers list them. Found the first time
+    /// a picker asks, so a listener who never opens Typography never pays for it.
+    var available: [AppFont] {
+        if let found = foundAvailable { return found }
+        registerBundledFonts()
+        let found = AppFont.allCases.filter(\.isAvailable)
+        foundAvailable = found
+        return found
+    }
+
+    @ObservationIgnored private var foundAvailable: [AppFont]?
+    @ObservationIgnored private var hasRegistered = false
 
     private init() {
-        Self.registerBundledFonts()
-        available = AppFont.allCases.filter(\.isAvailable)
         let defaults = UserDefaults.standard
+        // The files are registered only when a font of the listener's is to be used (or listed), so
+        // the system's own typefaces, the default, cost nothing at launch.
         func stored(_ role: Role) -> AppFont? {
-            defaults.string(forKey: role.key).flatMap(AppFont.init(rawValue:)).flatMap { $0.isAvailable ? $0 : nil }
+            guard let font = defaults.string(forKey: role.key).flatMap(AppFont.init(rawValue:)) else { return nil }
+            registerBundledFonts()
+            return font.isAvailable ? font : nil
         }
         text = stored(.text)
         heading = stored(.heading)
@@ -126,7 +138,9 @@ final class Typography {
     }
 
     /// Makes every font file in the app's resources usable by name, for this run.
-    private static func registerBundledFonts() {
+    private func registerBundledFonts() {
+        guard !hasRegistered else { return }
+        hasRegistered = true
         let urls = ["otf", "ttf"].flatMap { Bundle.main.urls(forResourcesWithExtension: $0, subdirectory: nil) ?? [] }
         guard !urls.isEmpty else { return }
         CTFontManagerRegisterFontsForURLs(urls as CFArray, .process, nil)

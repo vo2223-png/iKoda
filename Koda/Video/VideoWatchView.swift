@@ -121,12 +121,10 @@ struct VideoWatchView: View {
         return VStack(spacing: 0) {
             VideoPlayerView(playback: playback, video: shown, onBack: { dismiss() }, onMinimize: { dismiss() },
                             topInset: atTop ? safeTop : 0, cornerRadii: RectangleCornerRadii(topLeading: atTop ? 0 : playerRadius, bottomLeading: playerRadius,
-                                                              bottomTrailing: playerRadius, topTrailing: atTop ? 0 : playerRadius))
+                                                              bottomTrailing: playerRadius, topTrailing: atTop ? 0 : playerRadius),
+                            shadow: app.settings.playerShadow
+                                ? (app.settings.playerShadowStrength, CGFloat(app.settings.playerShadowDistance)) : nil)
                 .aspectRatio(16 / 9, contentMode: .fit)
-                // Cast by the clipped picture, so it follows its corners; strong, but a wide blur
-                // so it fades into the page rather than ending in an edge.
-                .shadow(color: .black.opacity(app.settings.playerShadow ? app.settings.playerShadowStrength : 0),
-                        radius: app.settings.playerShadowDistance * 1.5, y: app.settings.playerShadowDistance)
                 .zIndex(1)
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
