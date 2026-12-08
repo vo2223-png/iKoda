@@ -9,3 +9,7 @@ build/
 
 # Scratch work: drafts, artwork, probes. Never committed.
 .scratchpad/
+
+# Fonts are bundled from local files only: several are licensed for personal use, and this repo is public.
+/Koda/Fonts/*
+!/Koda/Fonts/.gitkeep

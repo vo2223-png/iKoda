@@ -140,6 +140,14 @@ struct SettingsView: View {
                             SettingLabel("Ask This Video", systemImage: "apple.intelligence", tint: .pink)
                         }
                     }
+                    // The Mac sets its typefaces in its own Settings window.
+                    if !Platform.isMac {
+                        NavigationLink {
+                            TypographySettingsView()
+                        } label: {
+                            SettingLabel("Typography", systemImage: "textformat", tint: .gray)
+                        }
+                    }
                     Toggle(isOn: $settings.animatesPlayerBackground) {
                         SettingLabel("Moving Player Colours", systemImage: "wand.and.stars", tint: .orange)
                     }

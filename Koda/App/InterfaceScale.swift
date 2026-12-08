@@ -71,9 +71,11 @@ extension CGFloat {
 }
 
 extension Font {
-    /// A text style, at Koda's Interface Size on the Mac; the system's own style elsewhere.
+    /// A text style, at Koda's Interface Size on the Mac; the system's own style elsewhere, unless
+    /// the listener chose a typeface (Typography).
     @MainActor
     static func scaled(_ style: Font.TextStyle) -> Font {
+        if let chosen = Typography.shared.font(for: style, macSize: InterfaceScale.macSize(of: style)) { return chosen }
         #if os(macOS)
         let size = InterfaceScale.macSize(of: style) * InterfaceScale.shared.factor
         // The Mac's headline is its body size in bold.
@@ -86,10 +88,11 @@ extension Font {
     /// A fixed point size, grown or shrunk with Koda's Interface Size on the Mac.
     @MainActor
     static func scaledSystem(size: CGFloat, weight: Font.Weight = .regular, design: Font.Design = .default) -> Font {
+        if let chosen = Typography.shared.font(size: size, weight: weight, design: design) { return chosen }
         #if os(macOS)
-        .system(size: size * InterfaceScale.shared.factor, weight: weight, design: design)
+        return .system(size: size * InterfaceScale.shared.factor, weight: weight, design: design)
         #else
-        .system(size: size, weight: weight, design: design)
+        return .system(size: size, weight: weight, design: design)
         #endif
     }
 }

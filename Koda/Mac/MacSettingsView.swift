@@ -677,6 +677,7 @@ private struct MacAppearancePane: View {
                 .fixedSize()
             }
         }
+        MacTypographyGroup()
         MacSettingsGroup(title: "Home") {
             MacSettingsToggle(title: "Your Mix",
                               detail: "A mix of radios from the artists you play most, at the top of Home.",
@@ -684,6 +685,36 @@ private struct MacAppearancePane: View {
             MacSettingsToggle(title: "Charts on Home",
                               detail: "YouTube Music's global and local charts as a row on Home.",
                               isOn: $settings.showsChartsOnHome)
+        }
+    }
+}
+
+/// A typeface for text, headings and code (Typography), picked from pop-up menus.
+private struct MacTypographyGroup: View {
+    private let typography = Typography.shared
+
+    var body: some View {
+        MacSettingsGroup(title: "Typography",
+                         footer: "System Default keeps the faces macOS draws Koda in. Text Font sets the interface's text, Headings Font its titles, and Code Font text set in a monospaced face, such as times and counts.") {
+            ForEach(Typography.Role.allCases) { role in
+                MacSettingsRow(title: role.title) {
+                    Picker(role.title, selection: Binding(get: { typography[role] }, set: { typography[role] = $0 })) {
+                        Text("System Default").tag(AppFont?.none)
+                        Divider()
+                        ForEach(typography.available) { Text($0.title).tag(Optional($0)) }
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                }
+            }
+            MacSettingsRow(title: "Preview") {
+                TypographyPreview().frame(maxWidth: 320, alignment: .leading)
+            }
+            if typography.isCustom {
+                MacSettingsRow(title: "Restore Defaults") {
+                    Button("Restore") { typography.restoreDefaults() }
+                }
+            }
         }
     }
 }
