@@ -115,6 +115,32 @@ struct SettingsView: View {
                             Toggle(isOn: $settings.playerShadow) {
                                 SettingLabel("Player Shadow", systemImage: "shadow", tint: .gray)
                             }
+                            if settings.playerShadow {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    LabeledContent("Shadow Strength", value: "\(Int((settings.playerShadowStrength * 100).rounded()))%")
+                                    Slider(value: $settings.playerShadowStrength, in: 0.2...1, step: 0.05) {
+                                        Text("Shadow Strength")
+                                    } minimumValueLabel: {
+                                        Image(systemName: "sun.min")
+                                    } maximumValueLabel: {
+                                        Image(systemName: "moon.fill")
+                                    }
+                                    .font(.scaled(.caption))
+                                    .foregroundStyle(.secondary)
+                                }
+                                VStack(alignment: .leading, spacing: 4) {
+                                    LabeledContent("Shadow Distance", value: "\(Int(settings.playerShadowDistance)) pt")
+                                    Slider(value: $settings.playerShadowDistance, in: 4...64) {
+                                        Text("Shadow Distance")
+                                    } minimumValueLabel: {
+                                        Image(systemName: "arrow.down.to.line.compact")
+                                    } maximumValueLabel: {
+                                        Image(systemName: "arrow.down.to.line")
+                                    }
+                                    .font(.scaled(.caption))
+                                    .foregroundStyle(.secondary)
+                                }
+                            }
                         }
                         Toggle(isOn: $settings.skipsSponsors) {
                             SettingLabel("Skip Sponsors", systemImage: "forward.end.fill", tint: .green)
@@ -129,7 +155,7 @@ struct SettingsView: View {
                     if !settings.videoModeEnabled {
                         Text("Video Mode adds YouTube itself beside your music: a Music and Video switch on Home, with videos, subscriptions and the video player.")
                     } else {
-                        Text("Video Mode adds a Music and Video switch on Home. Each video starts at the Default Quality, or the best it has below it; Auto follows the connection. The player's menu changes the quality of the video playing. Double-tap either side of a video to skip 10 seconds, and keep tapping to skip further. Hold to Speed Up plays at 2× while you hold, and sliding sideways changes the speed. Swipe up on a video for full screen and down to leave it; in full screen, Swipe for Brightness sets the screen from the left half, and pinching fills the screen. Player at Top puts the video against the top of the screen, under the status bar, and Rounded Player rounds its bottom corners, as much as the slider says, wherever the player sits. Skip Sponsors uses SponsorBlock and Show Dislikes uses Return YouTube Dislike, services run by volunteers: SponsorBlock is told only part of a fingerprint of each video's id, Return YouTube Dislike the id itself.")
+                        Text("Video Mode adds a Music and Video switch on Home. Each video starts at the Default Quality, or the best it has below it; Auto follows the connection. The player's menu changes the quality of the video playing. Double-tap either side of a video to skip 10 seconds, and keep tapping to skip further. Hold to Speed Up plays at 2× while you hold, and sliding sideways changes the speed. Swipe up on a video for full screen and down to leave it; in full screen, Swipe for Brightness sets the screen from the left half, and pinching fills the screen. Player at Top puts the video against the top of the screen, under the status bar, and Rounded Player rounds its corners, as much as the slider says, keeping the top square against the screen. Player Shadow drops a shadow below the player, as strong and as far as the sliders say. Skip Sponsors uses SponsorBlock and Show Dislikes uses Return YouTube Dislike, services run by volunteers: SponsorBlock is told only part of a fingerprint of each video's id, Return YouTube Dislike the id itself.")
                     }
                 }
 

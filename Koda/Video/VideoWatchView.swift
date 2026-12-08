@@ -125,7 +125,8 @@ struct VideoWatchView: View {
                 .aspectRatio(16 / 9, contentMode: .fit)
                 // Cast by the clipped picture, so it follows its corners; strong, but a wide blur
                 // so it fades into the page rather than ending in an edge.
-                .shadow(color: .black.opacity(app.settings.playerShadow ? 0.85 : 0), radius: 36, y: 24)
+                .shadow(color: .black.opacity(app.settings.playerShadow ? app.settings.playerShadowStrength : 0),
+                        radius: app.settings.playerShadowDistance * 1.5, y: app.settings.playerShadowDistance)
                 .zIndex(1)
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
