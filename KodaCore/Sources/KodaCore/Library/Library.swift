@@ -50,6 +50,9 @@ public final class Library {
     /// Told about the listener's own likes and saves, not about ones `mergeAccount` brings in:
     /// for sending them to a signed-in account.
     @ObservationIgnored public var onChange: ((LibraryChange) -> Void)?
+    /// Told when a playlist made here is created, deleted or edited, for keeping its copy on a
+    /// signed-in account (`PlaylistSync`).
+    @ObservationIgnored public var onPlaylistsChange: (() -> Void)?
 
     /// The folder the library is read from and written to; nil keeps it in memory only.
     public private(set) var directory: URL?
@@ -357,6 +360,7 @@ public final class Library {
         let playlist = UserPlaylist(name: trimmed.isEmpty ? "New Playlist" : trimmed, songs: Self.unique(songs), created: date)
         userPlaylists.insert(playlist, at: 0)
         save()
+        onPlaylistsChange?()
         return playlist
     }
 
@@ -371,6 +375,7 @@ public final class Library {
         userPlaylists.removeAll { $0.id == id }
         pins.removeAll { $0 == .userPlaylist(id) }
         save()
+        onPlaylistsChange?()
     }
 
     /// Blank clears it.
@@ -478,6 +483,7 @@ public final class Library {
         change(&userPlaylists[index])
         userPlaylists[index].modified = Date()
         save()
+        onPlaylistsChange?()
     }
 
     private static func unique(_ songs: [Song]) -> [Song] {

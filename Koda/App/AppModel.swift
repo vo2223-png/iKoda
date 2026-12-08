@@ -81,6 +81,8 @@ final class AppModel {
     @ObservationIgnored var syncTask: Task<Void, Never>?
     /// Numbers each sync, so one that was overtaken doesn't clear `isSyncingAccount` for the next.
     @ObservationIgnored var syncRound = 0
+    /// A pass sending the playlists made here is already waiting its turn (`syncPlaylists`).
+    @ObservationIgnored var playlistSendQueued = false
     /// Each signed-in profile's `AccountMirror`, read from its folder on first use.
     @ObservationIgnored var mirrors: [UUID: AccountMirror] = [:]
     /// When a play has been heard long enough to go to the account's YouTube history.

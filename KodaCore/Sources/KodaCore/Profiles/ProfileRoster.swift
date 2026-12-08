@@ -39,6 +39,9 @@ public struct KodaProfile: Identifiable, Hashable, Codable, Sendable {
     /// Songs played here are added to the account's YouTube history, so its recommendations
     /// follow Koda. On unless the listener turns it off; only ever while listening history is on.
     public var sendsPlaysToYouTube: Bool
+    /// Playlists made in Koda are kept on the account too (`PlaylistSync`). Off until the
+    /// listener turns it on: it puts their playlists on their YouTube account.
+    public var keepsPlaylistsOnYouTube: Bool
 
     public init(id: UUID = UUID(), kind: Kind, name: String, added: Date = Date()) {
         self.id = id
@@ -50,6 +53,7 @@ public struct KodaProfile: Identifiable, Hashable, Codable, Sendable {
         self.added = added
         isExpired = false
         sendsPlaysToYouTube = true
+        keepsPlaylistsOnYouTube = false
     }
 
     public var isSignedIn: Bool { kind == .youtube }
@@ -74,6 +78,7 @@ public struct KodaProfile: Identifiable, Hashable, Codable, Sendable {
         added = try c.decodeIfPresent(Date.self, forKey: .added) ?? Date()
         isExpired = try c.decodeIfPresent(Bool.self, forKey: .isExpired) ?? false
         sendsPlaysToYouTube = try c.decodeIfPresent(Bool.self, forKey: .sendsPlaysToYouTube) ?? true
+        keepsPlaylistsOnYouTube = try c.decodeIfPresent(Bool.self, forKey: .keepsPlaylistsOnYouTube) ?? false
     }
 }
 

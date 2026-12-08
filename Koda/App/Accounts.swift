@@ -14,6 +14,7 @@ extension AppModel {
     /// and saves going to their account.
     func connectAccounts() {
         library.onChange = { [weak self] change in self?.send(change) }
+        library.onPlaylistsChange = { [weak self] in self?.syncPlaylists() }
         let scrobble = player.onItemHeard
         player.onItemHeard = { [weak self] item, seconds in
             scrobble?(item, seconds)
@@ -153,6 +154,7 @@ extension AppModel {
         let round = syncRound
         syncTask = Task { [self] in
             await sendPending(for: id)
+            try? await withAccountWork { [self] in await sendPlaylists(for: id) }
             guard !Task.isCancelled, roster.activeID == id else { return }
             isSyncingAccount = true
             defer { if syncRound == round { isSyncingAccount = false } }
@@ -161,7 +163,10 @@ extension AppModel {
                 async let albums = music.libraryAlbums()
                 async let playlists = music.libraryPlaylists()
                 async let artists = music.libraryArtists()
-                let account = try await AccountLibrary(liked: liked, albums: albums, playlists: playlists, artists: artists)
+                var account = try await AccountLibrary(liked: liked, albums: albums, playlists: playlists, artists: artists)
+                // Playlists made here come back in the account's list; they're already in Playlists, not saved ones.
+                let ownIds = Set(mirror(id).playlistLinks.values.map(\.accountId))
+                account.playlists.removeAll { ownIds.contains(String($0.id.trimmingPrefix("VL"))) }
                 let info = try? await music.accountInfo()
                 // Switched away (or away and back) while it read: these pages may not all be this account's.
                 guard !Task.isCancelled, roster.activeID == id else { return }
@@ -229,6 +234,72 @@ extension AppModel {
             for change in mirror(id).pending {
                 guard await write(change, for: id) else { break }
                 updateMirror(id) { $0.sent(change) }
+            }
+        }
+    }
+
+    // MARK: Playlists made here
+
+    /// Bring the account's copies of the playlists made here up to date (when the profile keeps
+    /// them there). Several edits in a row share one pass, which works out the whole difference.
+    func syncPlaylists() {
+        let profile = roster.active
+        guard profile.isSignedIn, !profile.isExpired, profile.keepsPlaylistsOnYouTube, !playlistSendQueued else { return }
+        playlistSendQueued = true
+        let id = profile.id
+        enqueueAccountWork { [self] in
+            playlistSendQueued = false
+            await sendPlaylists(for: id)
+        }
+    }
+
+    /// Turn keeping playlists on the account on or off for a profile; turning it on sends the ones
+    /// already made.
+    func setKeepsPlaylists(_ on: Bool, for id: UUID) {
+        roster.update(id) { $0.keepsPlaylistsOnYouTube = on }
+        if on, roster.activeID == id { syncPlaylists() }
+    }
+
+    /// Sends what each playlist lacks, one step at a time, the next worked out afresh so edits
+    /// made meanwhile are included. A playlist the account refuses is left for the next pass
+    /// (it may have been deleted over there) without holding up the others; the network, a rate
+    /// limit or a dead session stop the pass.
+    private func sendPlaylists(for id: UUID) async {
+        var refused = Set<UUID>()
+        for _ in 0..<2000 {
+            guard await music.accounts.active?.profileID == id, roster.activeID == id,
+                  let profile = roster.profile(id), profile.isSignedIn, !profile.isExpired, profile.keepsPlaylistsOnYouTube
+            else { return }
+            let steps = PlaylistSync.steps(for: library.userPlaylists, links: mirror(id).playlistLinks)
+            guard let step = steps.first(where: { !refused.contains($0.playlistId) }) else { return }
+            do {
+                var created: String?
+                switch step {
+                case .create(_, let name, let summary, let ids):
+                    created = try await music.createPlaylist(title: name, description: summary, videoIds: ids)
+                case .rename(_, let accountId, let name):
+                    try await music.renamePlaylist(playlistId: accountId, title: name)
+                case .describe(_, let accountId, let summary):
+                    try await music.setPlaylistDescription(playlistId: accountId, description: summary)
+                case .add(_, let accountId, let ids):
+                    try await music.addToPlaylist(playlistId: accountId, videoIds: ids)
+                case .remove(_, let accountId, let songId):
+                    try await music.removeFromPlaylist(playlistId: accountId, videoId: songId)
+                case .delete(_, let accountId):
+                    try await music.deletePlaylist(playlistId: accountId)
+                }
+                updateMirror(id) { $0.record(step, createdId: created) }
+                // YouTube's edits want a breath between them.
+                try? await Task.sleep(for: .milliseconds(400))
+            } catch MusicError.signedOut {
+                roster.update(id) { $0.isExpired = true }
+                return
+            } catch let error as MusicError where error == .network || error == .rateLimited {
+                return
+            } catch is CancellationError {
+                return
+            } catch {
+                refused.insert(step.playlistId)
             }
         }
     }

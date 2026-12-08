@@ -215,6 +215,9 @@ private struct AccountSection: View {
                 Toggle("Add Plays to YouTube History", isOn: Binding(
                     get: { profile.sendsPlaysToYouTube },
                     set: { on in app.roster.update(profile.id) { $0.sendsPlaysToYouTube = on } }))
+                Toggle("Keep Playlists on YouTube Music", isOn: Binding(
+                    get: { profile.keepsPlaylistsOnYouTube },
+                    set: { app.setKeepsPlaylists($0, for: profile.id) }))
                 Button("Sign Out…", role: .destructive) { confirmSignOut = true }
             } else {
                 NavigationLink("Sign In to YouTube Music") { YouTubeSignInView(into: profile.id) }
@@ -223,7 +226,7 @@ private struct AccountSection: View {
             Text("Account")
         } footer: {
             Text(profile.isSignedIn
-                 ? "Home and your library follow your YouTube Music account. With YouTube history on, songs you play for 15 seconds appear in your history on YouTube Music and shape its recommendations; nothing is sent while Koda's listening history is off."
+                 ? "Home and your library follow your YouTube Music account. With YouTube history on, songs you play for 15 seconds appear in your history on YouTube Music and shape its recommendations; nothing is sent while Koda's listening history is off. With Keep Playlists on, playlists you make in Koda are created on your account, and renaming, adding songs or deleting one does the same there."
                  : "Sign in to bring your YouTube Music likes, playlists and Home to this profile. Everything already here stays.")
         }
         .confirmationDialog("Sign out of YouTube Music?", isPresented: $confirmSignOut, titleVisibility: .visible) {

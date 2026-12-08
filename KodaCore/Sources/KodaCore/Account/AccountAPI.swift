@@ -114,6 +114,18 @@ extension YouTubeMusic {
         try await editPlaylist(String(playlistId.trimmingPrefix("VL")), actions: [action])
     }
 
+    /// Rename one of the account's own playlists.
+    public func renamePlaylist(playlistId: String, title: String) async throws {
+        try await editPlaylist(String(playlistId.trimmingPrefix("VL")),
+                               actions: [["action": "ACTION_SET_PLAYLIST_NAME", "playlistName": title]])
+    }
+
+    /// Set the words under one of the account's own playlists' names; blank clears them.
+    public func setPlaylistDescription(playlistId: String, description: String) async throws {
+        try await editPlaylist(String(playlistId.trimmingPrefix("VL")),
+                               actions: [["action": "ACTION_SET_PLAYLIST_DESCRIPTION", "playlistDescription": description]])
+    }
+
     /// Delete one of the account's own playlists.
     public func deletePlaylist(playlistId: String) async throws {
         _ = try await api.music("playlist/delete", ["playlistId": String(playlistId.trimmingPrefix("VL"))], signing: .required)

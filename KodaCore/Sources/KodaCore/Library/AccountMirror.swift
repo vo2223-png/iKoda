@@ -32,6 +32,10 @@ public struct AccountMirror: Codable, Sendable, Equatable {
     /// `settleTime` passes, a sync treats them as still on their way: an unliked song isn't
     /// liked again from a list that still holds it.
     public private(set) var settling: [Settling] = []
+    /// What the account holds of each playlist made here, by the playlist's own id: kept so the
+    /// next send is only the difference, and so a send cut short by the network carries on
+    /// instead of starting over (`PlaylistSync`).
+    public var playlistLinks: [UUID: PlaylistLink] = [:]
 
     public struct Settling: Codable, Sendable, Equatable {
         public var change: LibraryChange
@@ -65,6 +69,7 @@ public struct AccountMirror: Codable, Sendable, Equatable {
         artists = try c.decodeIfPresent(Set<String>.self, forKey: .artists) ?? []
         pending = try c.decodeIfPresent([LibraryChange].self, forKey: .pending) ?? []
         settling = try c.decodeIfPresent([Settling].self, forKey: .settling) ?? []
+        playlistLinks = try c.decodeIfPresent([UUID: PlaylistLink].self, forKey: .playlistLinks) ?? [:]
     }
 
     /// Ids with a change the account hasn't shown yet (unsent, or sent and not read back), by

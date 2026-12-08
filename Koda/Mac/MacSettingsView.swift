@@ -396,6 +396,10 @@ private struct MacProfilePane: View {
                                   detail: "Songs played for 15 seconds appear in your YouTube Music history and shape its recommendations. Nothing is sent while listening history is off.",
                                   isOn: Binding(get: { profile.sendsPlaysToYouTube },
                                                 set: { on in app.roster.update(id) { $0.sendsPlaysToYouTube = on } }))
+                MacSettingsToggle(title: "Keep playlists on YouTube Music",
+                                  detail: "Playlists you make in Koda are created on your account, and renaming one, changing its songs or deleting it does the same there.",
+                                  isOn: Binding(get: { profile.keepsPlaylistsOnYouTube },
+                                                set: { app.setKeepsPlaylists($0, for: id) }))
             } else {
                 MacSettingsRow(title: "Not signed in") {
                     Button("Sign In…") { signingIn = id }
