@@ -229,6 +229,7 @@ struct MacRootView: View {
             model.pendingRoute = nil
             path.wrappedValue.append(route)
         }
+        .onContinueUserActivity(HandoffPublisher.activityType) { model.continueListening($0) }
         .onOpenURL { url in
             if !model.open(url) { model.linkError = "Koda can open links to YouTube and YouTube Music: songs, videos, albums, playlists, artists and channels." }
         }

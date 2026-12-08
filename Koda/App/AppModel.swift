@@ -106,6 +106,8 @@ final class AppModel {
     @ObservationIgnored var videoHistory: (session: VideoWatchSession, profile: UUID)?
     /// The widgets (iPhone and Mac), kept in step from here.
     @ObservationIgnored private var widgetBridge: WidgetBridge?
+    /// What's playing, offered to the listener's other devices (Handoff).
+    @ObservationIgnored private var handoff: HandoffPublisher?
     #if os(iOS)
     /// The iPhone's downloads Live Activity.
     @ObservationIgnored private var downloadActivity: DownloadActivityController?
@@ -249,6 +251,7 @@ final class AppModel {
             self?.albumMotion.merge(known) { found, _ in found }
         }
         widgetBridge = WidgetBridge(player: player, library: library)
+        handoff = HandoffPublisher(player: player, videos: videos)
         updates.beforeRelaunch = { [weak self] in self?.saveState() }
         updates.start()
         #if os(iOS)
@@ -443,15 +446,30 @@ final class AppModel {
         }
     }
 
+    /// Takes up what another device was playing (Handoff, `HandoffPublisher`): the song or video, from
+    /// where it had got to. A video on a device with Video Mode off plays as the song it is.
+    func continueListening(_ activity: NSUserActivity) {
+        guard let info = activity.userInfo, let id = info["id"] as? String, !id.isEmpty else { return }
+        let position = max(0, info["position"] as? Double ?? 0)
+        if info["kind"] as? String == "video", settings.videoModeEnabled {
+            let video = Video(id: id, title: "")
+            showVideoSide()
+            videos.play(video, startingAt: position)
+            open(.video(video))
+        } else {
+            Task { await playLinkedSong(id, from: position) }
+        }
+    }
+
     /// A video id alone carries no title or artist; its radio starts with the song itself, which has both.
-    private func playLinkedSong(_ videoId: String) async {
+    private func playLinkedSong(_ videoId: String, from position: TimeInterval = 0) async {
         do {
             let radio = try await music.radio(for: videoId)
             guard let seed = radio.songs.first(where: { $0.id == videoId }) ?? radio.songs.first else {
                 linkError = "That song isn't available."
                 return
             }
-            player.play([seed] + radio.songs.filter { $0.id != seed.id })
+            player.play([seed] + radio.songs.filter { $0.id != seed.id }, from: position)
             isNowPlayingPresented = true
         } catch {
             linkError = error.friendlyMessage

@@ -345,13 +345,14 @@ public final class Player {
 
     // MARK: - Starting playback
 
-    /// Replace the queue and play from `index`.
-    public func play(_ songs: [Song], startAt index: Int = 0, shuffled: Bool = false) {
+    /// Replace the queue and play from `index`, from `position` seconds into its song (a song handed
+    /// over from another device).
+    public func play(_ songs: [Song], startAt index: Int = 0, shuffled: Bool = false, from position: TimeInterval = 0) {
         guard !songs.isEmpty else { return }
         queue.replace(with: songs, startAt: index, shuffled: shuffled)
         retried = []
         wantsToPlay = true
-        loadCurrent(at: 0, fadeIn: fadeOutForSkip())
+        loadCurrent(at: position, fadeIn: fadeOutForSkip())
     }
 
     /// Play `song` and follow it with its radio.
