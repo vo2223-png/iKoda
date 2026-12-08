@@ -29,6 +29,8 @@ struct VideoWatchView: View {
     /// The height under the iPhone's player, down to the screen's edge: where the comments and
     /// the queue rest as sheets, leaving the video in sight.
     @State private var spaceUnderPlayer: CGFloat = 0
+    /// The status bar's height above the page, for a player that reaches up under it.
+    @State private var safeTop: CGFloat = 0
     /// The video's comments, made when its page loads and shared by the card and the sheet.
     @State private var comments: CommentsModel?
     /// The video's transcript (Koda/VUNO), made the first time it's opened.
@@ -114,9 +116,12 @@ struct VideoWatchView: View {
     // MARK: iPhone
 
     private var phoneBody: some View {
-        VStack(spacing: 0) {
-            VideoPlayerView(playback: playback, video: shown, onBack: { dismiss() }, onMinimize: { dismiss() })
+        let atTop = app.settings.playerAtTop
+        return VStack(spacing: 0) {
+            VideoPlayerView(playback: playback, video: shown, onBack: { dismiss() }, onMinimize: { dismiss() },
+                            topInset: atTop ? safeTop : 0)
                 .aspectRatio(16 / 9, contentMode: .fit)
+                .clipShape(app.settings.roundsPlayerCorners ? AnyShape(ConcentricRectangle(corners: .concentric(minimum: 20), isUniform: true)) : AnyShape(Rectangle()))
                 .zIndex(1)
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
@@ -137,9 +142,16 @@ struct VideoWatchView: View {
             }
             .animation(.smooth, value: playback.queue.isEmpty)
         }
+        // Against the top of the screen the video's own black runs under the status bar, which then
+        // needs light symbols: the page is drawn dark while it does.
+        .ignoresSafeArea(.container, edges: atTop ? .top : [])
+        .preferredColorScheme(atTop ? .dark : nil)
         .onGeometryChange(for: CGFloat.self) { proxy in
             proxy.size.height - proxy.size.width * 9 / 16 + proxy.safeAreaInsets.bottom
         } action: { spaceUnderPlayer = $0 }
+        .background {
+            Color.clear.onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { safeTop = $0 }
+        }
         #if os(iOS)
         .toolbar(.hidden, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)

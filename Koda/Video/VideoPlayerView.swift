@@ -28,6 +28,8 @@ struct VideoPlayerView: View {
     var onBack: (() -> Void)?
     /// A swipe down the inline video: the page goes and the video carries on in the mini player.
     var onMinimize: (() -> Void)?
+    /// How far the picture reaches up under the status bar, which the controls stay clear of.
+    var topInset: CGFloat = 0
 
     @Environment(AppModel.self) private var app
     @State private var showsControls = true
@@ -277,7 +279,8 @@ struct VideoPlayerView: View {
                 bottomBar
             }
             .padding(.horizontal, isFullScreen ? 24 : 10)
-            .padding(.vertical, isFullScreen ? 18 : 8)
+            .padding(.top, (isFullScreen ? 18 : 8) + topInset)
+            .padding(.bottom, isFullScreen ? 18 : 8)
             centre
         }
         .foregroundStyle(.white)
@@ -457,7 +460,7 @@ struct VideoPlayerView: View {
         .foregroundStyle(.white)
         .overlay(alignment: .topLeading) {
             if let onBack, !isFullScreen {
-                ControlButton(systemImage: "chevron.backward", label: "Back", action: onBack).padding(10)
+                ControlButton(systemImage: "chevron.backward", label: "Back", action: onBack).padding(10).padding(.top, topInset)
             }
         }
     }

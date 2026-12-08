@@ -182,6 +182,10 @@ final class AppSettings {
     var holdsToSpeedUp: Bool { didSet { defaults.set(holdsToSpeedUp, forKey: Keys.videoHoldSpeed) } }
     /// In full screen on the iPhone, sliding up and down the left half sets the brightness.
     var swipesForBrightness: Bool { didSet { defaults.set(swipesForBrightness, forKey: Keys.videoBrightness) } }
+    /// The video on the iPhone's watch page with the screen's own rounded corners.
+    var roundsPlayerCorners: Bool { didSet { defaults.set(roundsPlayerCorners, forKey: Keys.videoRounded) } }
+    /// The video on the iPhone's watch page up against the top of the screen, under the status bar.
+    var playerAtTop: Bool { didSet { defaults.set(playerAtTop, forKey: Keys.videoAtTop) } }
     /// The welcome and taste setup have been offered on this device, finished or skipped.
     /// Which model reads videos for Ask This Video and Summarize (`AIProvider`), and the model
     /// picked for each cloud provider, by provider id.
@@ -230,6 +234,8 @@ final class AppSettings {
         static let videoTheater = "koda.video.theater"
         static let videoHoldSpeed = "koda.video.holdSpeed"
         static let videoBrightness = "koda.video.brightnessSwipe"
+        static let videoRounded = "koda.video.roundedPlayer"
+        static let videoAtTop = "koda.video.playerAtTop"
     }
 
     init() {
@@ -273,6 +279,8 @@ final class AppSettings {
         videoTheater = d.bool(forKey: Keys.videoTheater)
         holdsToSpeedUp = d.object(forKey: Keys.videoHoldSpeed) as? Bool ?? true
         swipesForBrightness = d.object(forKey: Keys.videoBrightness) as? Bool ?? true
+        roundsPlayerCorners = d.bool(forKey: Keys.videoRounded)
+        playerAtTop = d.bool(forKey: Keys.videoAtTop)
     }
 
     /// The services to ask, best first.
