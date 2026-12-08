@@ -517,3 +517,66 @@ struct AskVideoSheet: View {
         .dockedUnderPlayer(docked, detent: $detent)
     }
 }
+
+// MARK: - From a video's menu
+
+/// Ask about a video from a thumbnail's menu, with the video never opened: its captions come from
+/// the same `/player` answer playing it would ask (kept for the minutes after, so pressing play
+/// costs nothing more).
+@MainActor
+@Observable
+final class VideoAskRequest: Identifiable {
+    enum Phase {
+        case looking
+        case ready(AskModel)
+        case failed
+    }
+
+    let video: Video
+    private(set) var phase = Phase.looking
+
+    init(video: Video, music: YouTubeMusic) {
+        self.video = video
+        Task {
+            do {
+                let tracks = try await music.videoStream(video.id).captionTracks
+                phase = .ready(AskModel(transcript: TranscriptModel(videoId: video.id, tracks: tracks)))
+            } catch {
+                phase = .failed
+            }
+        }
+    }
+}
+
+/// The Ask sheet for a video that isn't open.
+struct VideoAskSheet: View {
+    let request: VideoAskRequest
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        switch request.phase {
+        case .ready(let model):
+            AskVideoSheet(model: model, video: request.video, playback: app.videos, docked: nil)
+        case .looking:
+            progress(NSLocalizedString("Looking for captions", comment: ""))
+        case .failed:
+            ContentUnavailableView("Couldn't Reach the Video", systemImage: "wifi.exclamationmark",
+                                   description: Text("Check the connection and try again."))
+                .frame(minWidth: Platform.isMac ? 560 : nil, minHeight: Platform.isMac ? 420 : nil)
+        }
+    }
+
+    private func progress(_ title: String) -> some View {
+        ProgressView(title)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .frame(minWidth: Platform.isMac ? 560 : nil, minHeight: Platform.isMac ? 420 : nil)
+            .presentationDetents([.medium])
+    }
+}
+
+/// Whether Ask has a reader to use: Apple Intelligence here, or a cloud provider with a key.
+extension AppModel {
+    var canAskVideos: Bool {
+        OnDeviceReader.availability != .unsupported || AIProvider.allCases.contains { $0.isCloud && ai.hasKey($0) }
+    }
+}

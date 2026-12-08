@@ -66,6 +66,8 @@ final class AppModel {
     /// Onboarding over the app: the whole welcome on a first launch, or only taste setup when
     /// asked for again from Settings.
     var onboarding: OnboardingView.Start?
+    /// Ask This Video from a thumbnail's menu, shown as a sheet over the app (Koda/VUNO/AskVideo.swift).
+    var askRequest: VideoAskRequest?
     /// Signed-in profiles' cookies (see Accounts.swift).
     let keychain: AccountKeychain
     /// The active profile's library is being brought in step with its account.

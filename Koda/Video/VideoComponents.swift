@@ -237,6 +237,11 @@ struct VideoMenuItems: View {
             Divider()
         }
         WatchLaterButton(video: video)
+        if app.canAskVideos, !video.id.hasPrefix("placeholder") {
+            Button("Ask About Video…", systemImage: "apple.intelligence") {
+                app.askRequest = VideoAskRequest(video: video, music: app.music)
+            }
+        }
         Divider()
         ShareLink(item: video.watchURL, subject: Text(video.title)) { Label("Share", systemImage: "square.and.arrow.up") }
         Button("Copy Link", systemImage: "link") { PlatformImages.copy(video.watchURL) }

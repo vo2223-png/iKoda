@@ -220,6 +220,7 @@ struct MacRootView: View {
         .sheet(isPresented: Binding(get: { model.isAddingProfile }, set: { model.isAddingProfile = $0 })) {
             AddProfileView().appEnvironment(model)
         }
+        .sheet(item: Binding(get: { model.askRequest }, set: { model.askRequest = $0 })) { VideoAskSheet(request: $0).appEnvironment(model) }
         .sheet(item: Binding(get: { model.onboarding }, set: { model.onboarding = $0 })) { start in
             OnboardingView(start: start, music: model.music, library: model.library).appEnvironment(model)
         }
