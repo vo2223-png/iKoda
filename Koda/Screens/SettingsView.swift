@@ -112,6 +112,9 @@ struct SettingsView: View {
                                     .foregroundStyle(.secondary)
                                 }
                             }
+                            Toggle(isOn: $settings.playerShadow) {
+                                SettingLabel("Player Shadow", systemImage: "shadow", tint: .gray)
+                            }
                         }
                         Toggle(isOn: $settings.skipsSponsors) {
                             SettingLabel("Skip Sponsors", systemImage: "forward.end.fill", tint: .green)

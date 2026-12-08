@@ -183,6 +183,7 @@ final class AppSettings {
     /// In full screen on the iPhone, sliding up and down the left half sets the brightness.
     var swipesForBrightness: Bool { didSet { defaults.set(swipesForBrightness, forKey: Keys.videoBrightness) } }
     /// The video on the iPhone's watch page with the screen's own rounded corners.
+    var playerShadow: Bool { didSet { defaults.set(playerShadow, forKey: Keys.videoShadow) } }
     var roundsPlayerCorners: Bool { didSet { defaults.set(roundsPlayerCorners, forKey: Keys.videoRounded) } }
     /// How round the player's bottom corners are, in points; its top stays square.
     var playerCornerRadius: Double { didSet { defaults.set(playerCornerRadius, forKey: Keys.videoCornerRadius) } }
@@ -237,6 +238,7 @@ final class AppSettings {
         static let videoHoldSpeed = "koda.video.holdSpeed"
         static let videoBrightness = "koda.video.brightnessSwipe"
         static let videoRounded = "koda.video.roundedPlayer"
+        static let videoShadow = "koda.video.playerShadow"
         static let videoCornerRadius = "koda.video.cornerRadius"
         static let videoAtTop = "koda.video.playerAtTop"
     }
@@ -283,6 +285,7 @@ final class AppSettings {
         holdsToSpeedUp = d.object(forKey: Keys.videoHoldSpeed) as? Bool ?? true
         swipesForBrightness = d.object(forKey: Keys.videoBrightness) as? Bool ?? true
         roundsPlayerCorners = d.bool(forKey: Keys.videoRounded)
+        playerShadow = d.bool(forKey: Keys.videoShadow)
         playerCornerRadius = d.object(forKey: Keys.videoCornerRadius) as? Double ?? 32
         playerAtTop = d.bool(forKey: Keys.videoAtTop)
     }
