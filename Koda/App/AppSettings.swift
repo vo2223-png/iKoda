@@ -31,7 +31,7 @@ final class AppSettings {
             switch self {
             case .beige: Color(red: 0.957, green: 0.933, blue: 0.882)
             case .lightGrey: Color(red: 0.914, green: 0.914, blue: 0.925)
-            case .charcoal: Color(red: 0.165, green: 0.173, blue: 0.188)
+            case .charcoal: Color(red: 0.118, green: 0.122, blue: 0.133)
             case .system, .light, .dark: nil
             }
         }
