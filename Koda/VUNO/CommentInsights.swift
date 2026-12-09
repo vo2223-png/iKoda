@@ -49,7 +49,8 @@ final class CommentInsightsModel {
     }
 }
 
-/// The card at the top of the comments: a button to ask, then the few lines the model wrote.
+/// The top of the comments: a button to ask, then what the model wrote as one card per section
+/// (Recurring Ideas, Thoughtful Objections, …), as the sections of a video's own summary.
 struct CommentInsightsCard: View {
     let model: CommentInsightsModel
     let comments: [VideoComment]
@@ -58,46 +59,80 @@ struct CommentInsightsCard: View {
     var body: some View {
         let provider = app.settings.aiProvider
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Label("Comment Insights", systemImage: "sparkles")
-                    .font(.scaled(.subheadline).weight(.semibold))
-                Spacer(minLength: 0)
-                switch model.state {
-                case .idle, .failed:
-                    EmptyView()
-                case .reading:
-                    ProgressView().controlSize(.small)
-                case .done:
-                    Button("Read Again", systemImage: "arrow.clockwise") { ask() }
-                        .labelStyle(.iconOnly)
-                        .buttonStyle(.borderless)
-                }
-            }
             switch model.state {
             case .idle:
-                Button("Summarize Comments", action: ask)
-                    .buttonStyle(.glass)
-                    .disabled(comments.isEmpty)
-                Text(provider.isCloud ? "Comments are sent to \(provider.title)." : "Read on this device.")
-                    .font(.scaled(.caption2))
-                    .foregroundStyle(.secondary)
+                card {
+                    header
+                    Button("Summarize Comments", action: ask)
+                        .buttonStyle(.glass)
+                        .disabled(comments.isEmpty)
+                    Text(provider.isCloud ? "Comments are sent to \(provider.title)." : "Read on this device.")
+                        .font(.scaled(.caption2))
+                        .foregroundStyle(.secondary)
+                }
             case .reading(let text), .done(let text):
-                if !text.isEmpty {
-                    Text(text)
-                        .font(.scaled(.subheadline))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .textSelection(.enabled)
+                card { header }
+                ForEach(Array(CommentInsights.sections(text).enumerated()), id: \.offset) { _, section in
+                    card {
+                        if !section.title.isEmpty {
+                            Label(section.title, systemImage: Self.symbol(for: section.title))
+                                .font(.scaled(.headline))
+                        }
+                        ForEach(Array(section.points.enumerated()), id: \.offset) { _, point in
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                Text("•").foregroundStyle(.secondary)
+                                Text(point)
+                            }
+                            .font(.scaled(.subheadline))
+                            .textSelection(.enabled)
+                        }
+                    }
                 }
             case .failed(let message):
-                Text(message).font(.scaled(.footnote)).foregroundStyle(.secondary)
-                Button("Try Again", action: ask).buttonStyle(.glass)
+                card {
+                    header
+                    Text(message).font(.scaled(.footnote)).foregroundStyle(.secondary)
+                    Button("Try Again", action: ask).buttonStyle(.glass)
+                }
             }
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.fill.quinary, in: .rect(cornerRadius: 16, style: .continuous))
         .animation(.smooth, value: model.state)
         .onDisappear { model.stop() }
+    }
+
+    private var header: some View {
+        HStack(spacing: 8) {
+            Label("Comment Insights", systemImage: "sparkles")
+                .font(.scaled(.subheadline).weight(.semibold))
+            Spacer(minLength: 0)
+            switch model.state {
+            case .reading:
+                ProgressView().controlSize(.small)
+            case .done:
+                Button("Read Again", systemImage: "arrow.clockwise") { ask() }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+            case .idle, .failed:
+                EmptyView()
+            }
+        }
+    }
+
+    private func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 8, content: content)
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(.fill.quinary, in: .rect(cornerRadius: 16, style: .continuous))
+    }
+
+    private static func symbol(for title: String) -> String {
+        switch title {
+        case "Recurring Ideas": "text.bubble"
+        case "Thoughtful Objections": "bubble.left.and.bubble.right"
+        case "Alternative Perspectives": "arrow.left.arrow.right"
+        case "Open Questions": "questionmark.bubble"
+        default: "bubble"
+        }
     }
 
     private func ask() {

@@ -34,4 +34,18 @@ struct CommentInsightsTests {
         #expect(script.prompts.withLock { $0.count } == 1)
         #expect(try await CommentInsights.read([], language: .init(identifier: "en"), reader: script) { _ in } == nil)
     }
+
+    @Test func sectionsSplitOnHeadingsAndBullets() {
+        let text = "## Recurring Ideas\n• Praise for the voice.\n- Many miss him.\n\n## Open Questions\n* What next?"
+        #expect(CommentInsights.sections(text) == [
+            .init(title: "Recurring Ideas", points: ["Praise for the voice.", "Many miss him."]),
+            .init(title: "Open Questions", points: ["What next?"]),
+        ])
+    }
+
+    @Test func aReplyWithoutHeadingsIsOneUntitledSection() {
+        #expect(CommentInsights.sections("• Calm mood\n• Some questions") == [
+            .init(title: "", points: ["Calm mood", "Some questions"]),
+        ])
+    }
 }

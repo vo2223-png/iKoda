@@ -140,7 +140,9 @@ extension View {
     /// The app's shared objects. Given again to anything presented full screen: the Mac shows a
     /// presented view in its own hosting controller, which doesn't inherit them.
     func appEnvironment(_ model: AppModel) -> some View {
-        environment(model)
+        // Inside the environment it reads. Sheets and windows take a tinted theme's colour, as the pages do.
+        modifier(PageSurface())
+            .environment(model)
             .environment(model.player)
             .environment(model.library)
             .environment(model.downloads)

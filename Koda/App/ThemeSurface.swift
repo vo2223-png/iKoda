@@ -24,6 +24,7 @@ struct PageSurface: ViewModifier {
         if let surface = app.settings.theme.surface {
             content
                 .scrollContentBackground(.hidden)
+                .presentationBackground(surface)
                 #if os(iOS)
                 .containerBackground(surface, for: .navigation)
                 #else

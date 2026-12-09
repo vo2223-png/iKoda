@@ -301,6 +301,7 @@ struct SettingsView: View {
                 }
             }
             .navigationTitle("Settings")
+            .modifier(PageSurface())
             // Its own sheets: Settings is itself a sheet, which one from the root can't cover.
             .sheet(item: Binding(get: { app.updates.offered }, set: { if $0 == nil { app.updates.dismiss() } })) { release in
                 UpdateNoticeView(release: release).appEnvironment(app)
