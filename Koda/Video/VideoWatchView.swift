@@ -149,6 +149,10 @@ struct VideoWatchView: View {
         // needs light symbols: the page is drawn dark while it does.
         .ignoresSafeArea(.container, edges: atTop ? .top : [])
         .preferredColorScheme(atTop ? .dark : nil)
+        #if os(iOS)
+        // The picture fills the top of the screen, so there is no bar of its own to show the time on.
+        .statusBarHidden(atTop)
+        #endif
         .onGeometryChange(for: CGFloat.self) { proxy in
             proxy.size.height - proxy.size.width * 9 / 16 + proxy.safeAreaInsets.bottom
         } action: { spaceUnderPlayer = $0 }
