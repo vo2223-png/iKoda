@@ -54,7 +54,7 @@ struct KodaApp: App {
         Window("Mini Player", id: MacMiniPlayerView.windowID) {
             MacMiniPlayerView()
                 .appEnvironment(model)
-                .preferredColorScheme(model.settings.theme.colorScheme)
+                .themed(model.settings.theme)
         }
         .windowStyle(.hiddenTitleBar)
         .windowResizability(.contentMinSize)
@@ -73,7 +73,7 @@ struct KodaApp: App {
         Settings {
             MacSettingsView()
                 .appEnvironment(model)
-                .preferredColorScheme(model.settings.theme.colorScheme)
+                .themed(model.settings.theme)
         }
 
         // Software Update: opened by Koda → Check for Updates… or when a daily check finds one.
@@ -81,7 +81,7 @@ struct KodaApp: App {
         Window("Software Update", id: SoftwareUpdateView.windowID) {
             SoftwareUpdateView()
                 .appEnvironment(model)
-                .preferredColorScheme(model.settings.theme.colorScheme)
+                .themed(model.settings.theme)
         }
         .windowResizability(.contentSize)
         .windowStyle(.titleBar)
@@ -117,7 +117,7 @@ extension KodaApp {
             .appEnvironment(model)
             // Pausing listening history pauses scrobbling with it.
             .onChange(of: model.settings.savesListeningHistory) { _, saves in model.lastFM.isPaused = !saves }
-            .preferredColorScheme(model.settings.theme.colorScheme)
+            .themed(model.settings.theme)
             .frame(minWidth: Platform.isMac ? 700 : nil, minHeight: Platform.isMac ? 520 : nil)
             // Spotlight and Siri learn the liked songs and playlists, and again when they change.
             .task(id: IntentsIndexKey(model.library)) { IntentsIndex.update(model) }

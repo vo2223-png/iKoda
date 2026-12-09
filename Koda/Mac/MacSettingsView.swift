@@ -918,6 +918,7 @@ private struct MacBackupPane: View {
     @State private var exportDocument: LibraryBackupDocument?
     @State private var importing = false
     @State private var importingAndroid = false
+    @State private var importingPlaylist = false
     @State private var pendingRestore: Data?
     @State private var outcome: String?
 
@@ -930,6 +931,12 @@ private struct MacBackupPane: View {
             }
             MacSettingsRow(title: "Restore from backup", detail: "Replaces everything in your library with what the backup holds.") {
                 Button("Restore…") { importing = true }
+            }
+        }
+        MacSettingsGroup(title: "Other Services", footer: "Reads a CSV from Spotify, Apple Music or a transfer tool, or a text file with one \"Artist - Title\" per line. Songs that don't match are listed, not guessed.") {
+            MacSettingsRow(title: "Import a playlist", detail: "Choose the file and Koda finds each song on YouTube Music.") {
+                Button("Import…") { importingPlaylist = true }
+                    .playlistFileImporter(isPresented: $importingPlaylist, outcome: $outcome)
             }
         }
         MacSettingsGroup(title: "Koda for Android", footer: AndroidImportSummary.explanation) {

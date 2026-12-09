@@ -68,9 +68,11 @@ private struct RouteDestinations: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            .modifier(PageSurface())
             .environment(\.routeZoom, zoom)
             .navigationDestination(for: Route.self) { route in
                 destination(route)
+                    .modifier(PageSurface())
                     .zoomTransition(route.zooms ? route : nil, in: zoom)
                     // Set again here: a pushed page doesn't always take the stack's root environment.
                     .environment(\.routeZoom, zoom)

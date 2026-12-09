@@ -646,6 +646,7 @@ struct BackupSettingsView: View {
     @State private var exportDocument: LibraryBackupDocument?
     @State private var importing = false
     @State private var importingAndroid = false
+    @State private var importingPlaylist = false
     @State private var pendingRestore: Data?
     @State private var outcome: String?
 
@@ -668,6 +669,16 @@ struct BackupSettingsView: View {
                 }
             } footer: {
                 Text("Replaces everything in your library with what the backup holds.")
+            }
+            Section {
+                Button {
+                    importingPlaylist = true
+                } label: {
+                    Label("Import a Playlist from a File", systemImage: "text.badge.plus")
+                }
+                .playlistFileImporter(isPresented: $importingPlaylist, outcome: $outcome)
+            } footer: {
+                Text("Reads a CSV from Spotify, Apple Music or a transfer tool, or a text file with one \"Artist - Title\" per line, and finds each song on YouTube Music. Songs that don't match are listed, not guessed.")
             }
             Section {
                 // On the button rather than the form: two file importers on one view, and

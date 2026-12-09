@@ -6,7 +6,7 @@ import SwiftUI
 @Observable
 final class AppSettings {
     enum Theme: String, CaseIterable, Identifiable {
-        case system, light, dark
+        case system, light, dark, beige, lightGrey, charcoal
 
         var id: Self { self }
         var title: String {
@@ -14,13 +14,25 @@ final class AppSettings {
             case .system: "Automatic"
             case .light: "Light"
             case .dark: "Dark"
+            case .beige: "Beige"
+            case .lightGrey: "Light Grey"
+            case .charcoal: "Charcoal"
             }
         }
         var colorScheme: ColorScheme? {
             switch self {
             case .system: nil
-            case .light: .light
-            case .dark: .dark
+            case .light, .beige, .lightGrey: .light
+            case .dark, .charcoal: .dark
+            }
+        }
+        /// The page colour of a tinted theme; the others use the system's own.
+        var surface: Color? {
+            switch self {
+            case .beige: Color(red: 0.957, green: 0.933, blue: 0.882)
+            case .lightGrey: Color(red: 0.914, green: 0.914, blue: 0.925)
+            case .charcoal: Color(red: 0.165, green: 0.173, blue: 0.188)
+            case .system, .light, .dark: nil
             }
         }
     }
