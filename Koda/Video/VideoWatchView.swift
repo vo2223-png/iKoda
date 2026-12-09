@@ -889,6 +889,10 @@ struct CommentsSheet: View {
 
     private func list(_ comments: [VideoComment]) -> some View {
         List {
+            if app.canAskVideos, !comments.isEmpty, model.state.value != nil {
+                CommentInsightsCard(model: model.insights, comments: comments)
+                    .listRowSeparator(.hidden)
+            }
             ForEach(comments) { comment in
                 row(comment, isReply: false)
                 if let thread = model.replies[comment.id], thread.isOpen {

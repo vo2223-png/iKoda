@@ -306,6 +306,8 @@ final class CommentsModel {
     /// Something the account asked for didn't go, said once.
     var failure: String?
     let token: String
+    /// What the commenters say, once asked for; kept with the comments so closing the sheet doesn't lose it.
+    let insights = CommentInsightsModel()
     @ObservationIgnored private var continuation: String?
     @ObservationIgnored private var started = false
 
