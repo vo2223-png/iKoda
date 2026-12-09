@@ -384,10 +384,20 @@ final class VideoPlayback {
 
     /// Subtitles on (the listener's language if offered, else the first) or off (`C`).
     func toggleCaptions() {
-        if caption != nil { return setCaption(nil) }
+        setCaption(caption != nil ? nil : preferredCaption)
+    }
+
+    /// The listener's language if offered, else the first.
+    private var preferredCaption: AVMediaSelectionOption? {
         let language = Locale.current.language.languageCode?.identifier
-        let preferred = captions.first { $0.locale?.language.languageCode?.identifier == language } ?? captions.first
-        setCaption(preferred)
+        return captions.first { $0.locale?.language.languageCode?.identifier == language } ?? captions.first
+    }
+
+    /// Whether subtitles were left on, kept for the next video. The player's own automatic choice
+    /// (the system's Closed Captions setting) is never the answer: Off here means off.
+    private var wantsCaptions: Bool {
+        get { UserDefaults.standard.bool(forKey: "koda.video.captions") }
+        set { UserDefaults.standard.set(newValue, forKey: "koda.video.captions") }
     }
 
     func skip(by seconds: TimeInterval) {
@@ -590,13 +600,17 @@ final class VideoPlayback {
         guard let item = player.currentItem, let legible else { return }
         item.select(option, in: legible)
         caption = option
+        wantsCaptions = option != nil
     }
 
     private func loadCaptions(of item: AVPlayerItem) async {
         guard let group = try? await item.asset.loadMediaSelectionGroup(for: .legible), player.currentItem === item else { return }
         legible = group
         captions = group.options.filter { !$0.hasMediaCharacteristic(.containsOnlyForcedSubtitles) }
-        caption = item.currentMediaSelection.selectedMediaOption(in: group)
+        // Chosen explicitly either way, or AVPlayer turns them on by itself from the system setting.
+        let option = wantsCaptions ? preferredCaption : nil
+        item.select(option, in: group)
+        caption = option
     }
 
     // MARK: Picture in picture
