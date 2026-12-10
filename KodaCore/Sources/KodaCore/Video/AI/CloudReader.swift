@@ -44,6 +44,11 @@ public struct CloudReader: ReadingModel {
         var fact: String?
     }
 
+    private struct DigestReply: Decodable {
+        var topic: String?
+        var summary: String?
+    }
+
     private struct AnswerReply: Decodable {
         var answer: String?
         var passages: [Passage]?
@@ -104,6 +109,14 @@ public struct CloudReader: ReadingModel {
             to five notes about what helps answer the question, or an empty list if nothing does.
             """)
         return (reply.notes ?? []).compactMap { note in note.fact.map { NoteDraft(passage: note.passage.number, fact: $0) } }
+    }
+
+    public func digest(_ prompt: String, instructions: String, topics: [String]) async throws -> DigestDraft {
+        let reply: DigestReply = try await json(prompt, instructions: instructions + """
+             Reply with only a JSON object: {"topic": "one of \(topics.joined(separator: ", "))", "summary": "what the video says, \
+            in one or two short plain sentences that start with its subject"}.
+            """)
+        return DigestDraft(topic: reply.topic ?? "", summary: reply.summary ?? "")
     }
 
     public func answer(_ prompt: String, instructions: String, onPartial: @Sendable (AnswerDraft) -> Void) async throws -> AnswerDraft {

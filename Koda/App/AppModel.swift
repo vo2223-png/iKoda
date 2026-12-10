@@ -29,6 +29,7 @@ final class AppModel {
     let videos: VideoPlayback
     /// Reads the captions of watched and saved videos, slowly, for searching them.
     let transcriptCrawler = TranscriptCrawler()
+    let digests = VideoDigests()
     /// The API keys and model lists of the cloud AI providers (Koda/VUNO/AIAccess.swift).
     let ai: AIAccess
     /// The playing song on Discord; the Mac only, where the Discord app takes it from Koda directly.

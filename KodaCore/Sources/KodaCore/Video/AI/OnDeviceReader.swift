@@ -54,6 +54,17 @@ public struct OnDeviceReader: ReadingModel {
             case .assetsUnavailable: throw OnDeviceError.notReady
             default: throw OnDeviceError.failed
             }
+        } catch {
+            // From OS 27 the model throws `LanguageModelError` and `GenerationError` is deprecated.
+            if #available(iOS 27.0, macOS 27.0, *), let error = error as? LanguageModelError {
+                switch error {
+                case .guardrailViolation, .refusal: throw ReadingError.refused
+                case .contextSizeExceeded: throw ReadingError.contextExceeded
+                case .unsupportedLanguageOrLocale: throw OnDeviceError.language
+                default: throw OnDeviceError.failed
+                }
+            }
+            throw error
         }
     }
 
@@ -112,6 +123,22 @@ public struct OnDeviceReader: ReadingModel {
                 onPartial(last)
             }
             return last
+        }
+    }
+
+    // MARK: Digest
+
+    @Generable struct Digest {
+        @Guide(description: "The subject the video belongs to", .anyOf(VideoDigester.topics))
+        var topic: String
+        @Guide(description: "What the video says, in one or two short plain sentences that start with its subject")
+        var summary: String
+    }
+
+    public func digest(_ prompt: String, instructions: String, topics: [String]) async throws -> DigestDraft {
+        try await translated {
+            let digest = try await session(instructions).respond(to: prompt, generating: Digest.self).content
+            return DigestDraft(topic: digest.topic, summary: digest.summary)
         }
     }
 

@@ -124,8 +124,16 @@ struct VideoPlaylistView: View {
     @Environment(AppModel.self) private var app
     @State private var state: LoadState<VideoPage> = .loading
     @State private var isLoadingMore = false
+    @State private var order = Order.saved
+    /// The videos to summarize once the listener has confirmed who reads them.
+    @State private var confirming: [Video]?
 
     private var systemImage: String { playlistId == "WL" ? "clock" : "hand.thumbsup" }
+
+    enum Order: String, CaseIterable, Identifiable {
+        case saved = "Date Saved", title = "Title", topic = "Group by Topic"
+        var id: String { rawValue }
+    }
 
     var body: some View {
         Group {
@@ -144,17 +152,50 @@ struct VideoPlaylistView: View {
                         .padding(.vertical, 8)
                 }
                 .refreshable { await load() }
+                .safeAreaInset(edge: .bottom) { DigestProgressBar() }
+                .animation(.smooth, value: app.digests.isRunning)
+                .toolbar { sortMenu }
+                .confirmationDialog("Summarize \(confirming?.count ?? 0) video\(confirming?.count == 1 ? "" : "s")?",
+                                    isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }),
+                                    titleVisibility: .visible, presenting: confirming) { videos in
+                    Button("Summarize") { app.digests.summarize(videos, app: app) }
+                } message: { _ in
+                    let provider = app.settings.aiProvider
+                    Text(provider.isCloud ? "Their transcripts are sent to \(provider.title), which may count against your plan."
+                                          : "\(provider.title) reads their transcripts on this device.")
+                }
             }
         }
         .navigationTitle(title)
         .task { await load() }
+        .task(id: app.library.directory) { await app.digests.load(app.library.directory) }
+    }
+
+    @ToolbarContentBuilder
+    private var sortMenu: some ToolbarContent {
+        if let page = state.value, !page.videos.isEmpty {
+            ToolbarItem {
+                Menu {
+                    Picker("Order", selection: $order) {
+                        ForEach(Order.allCases) { Text($0.rawValue).tag($0) }
+                    }
+                    let ready = app.digests.ready(in: shown(page.videos))
+                    if !ready.isEmpty {
+                        Divider()
+                        Button("Summarize \(ready.count) More", systemImage: "sparkles") { confirming = ready }
+                    }
+                } label: {
+                    Label("Sort", systemImage: "arrow.up.arrow.down")
+                }
+            }
+        }
     }
 
     @ViewBuilder
     private var content: some View {
         switch state {
         case .loading:
-            list(Video.placeholders).loadingPlaceholder()
+            list(Video.placeholders, digests: false).loadingPlaceholder()
         case .failed(let message):
             ContentUnavailableView {
                 Label("Couldn't Load \(title)", systemImage: "wifi.exclamationmark")
@@ -178,16 +219,58 @@ struct VideoPlaylistView: View {
     }
 
     @ViewBuilder
-    private func list(_ videos: [Video]) -> some View {
+    private func list(_ videos: [Video], digests: Bool = true) -> some View {
         if Platform.isMac {
             VideoCardGrid(videos: videos)
         } else {
-            ForEach(videos) { video in
-                NavigationLink(value: Route.video(video)) { VideoRow(video: video) }
-                    .buttonStyle(.plain)
-                    .contextMenu { VideoMenuItems(video: video) }
+            ForEach(sections(videos, digests: digests), id: \.title) { section in
+                if section.title.isEmpty == false {
+                    Text(section.title)
+                        .font(.scaled(.subheadline).weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, VideoMetrics.side)
+                        .padding(.top, 6)
+                }
+                ForEach(section.videos) { video in
+                    VStack(alignment: .leading, spacing: 8) {
+                        NavigationLink(value: Route.video(video)) { VideoRow(video: video) }
+                            .buttonStyle(.plain)
+                            .contextMenu {
+                                VideoMenuItems(video: video)
+                                if digests, case .available = app.digests.status(video) {
+                                    Button("Summarize", systemImage: "sparkles") { confirming = [video] }
+                                }
+                            }
+                        if digests { DigestLine(video: video) { confirming = [video] } }
+                    }
                     .padding(.horizontal, VideoMetrics.side)
+                }
             }
+        }
+    }
+
+    /// The videos in the chosen order; by topic, a heading for each subject (the largest first,
+    /// "Other" and what has no summary yet last).
+    private func sections(_ videos: [Video], digests: Bool) -> [(title: String, videos: [Video])] {
+        guard digests else { return [("", videos)] }
+        switch order {
+        case .saved: return [("", videos)]
+        case .title: return [("", videos.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending })]
+        case .topic:
+            var groups: [String: [Video]] = [:]
+            for video in videos {
+                var topic = "Not Summarized"
+                if case .summary(let digest) = app.digests.status(video) { topic = digest.topic }
+                groups[topic, default: []].append(video)
+            }
+            let last = ["Other", "Not Summarized"]
+            return groups.keys
+                .sorted { a, b in
+                    let (la, lb) = (last.firstIndex(of: a), last.firstIndex(of: b))
+                    if la != nil || lb != nil { return (la ?? -1) < (lb ?? -1) }
+                    return (groups[a]!.count, b) > (groups[b]!.count, a)
+                }
+                .map { ("\($0) · \(groups[$0]!.count)", groups[$0]!) }
         }
     }
 

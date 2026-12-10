@@ -111,6 +111,29 @@ public enum TranscriptIndex {
         return ids
     }
 
+    /// What was said in a kept video, in order; nil when it was never read, empty when it has no captions.
+    public static func passages(of videoId: String, in directory: URL) -> [IndexedTranscript.Passage]? {
+        guard let db = Database(in: directory, create: false) else { return nil }
+        var known = false
+        db.query("SELECT 1 FROM video WHERE id = ?", [.text(videoId)]) { _ in known = true }
+        guard known else { return nil }
+        var passages: [IndexedTranscript.Passage] = []
+        db.query("SELECT start, text FROM passage WHERE video = ? ORDER BY start", [.text(videoId)]) {
+            passages.append(.init(start: $0.real(0), text: $0.text(1)))
+        }
+        return passages
+    }
+
+    /// How many passages each kept video has; a video read but without captions has none.
+    public static func passageCounts(in directory: URL) -> [String: Int] {
+        guard let db = Database(in: directory, create: false) else { return [:] }
+        var counts: [String: Int] = [:]
+        db.query("SELECT v.id, COUNT(p.id) FROM video v LEFT JOIN passage p ON p.video = v.id GROUP BY v.id", []) {
+            counts[$0.text(0)] = Int($0.real(1))
+        }
+        return counts
+    }
+
     /// The videos with a passage holding every word of `query` (each word whole or its beginning),
     /// most matching passages first, then newest.
     public static func search(_ query: String, in directory: URL) -> [Hit] {

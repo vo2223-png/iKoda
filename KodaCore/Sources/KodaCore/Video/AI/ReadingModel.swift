@@ -32,6 +32,17 @@ public struct NoteDraft: Sendable, Hashable {
     }
 }
 
+/// What a video is about, in a couple of sentences, and the subject it is filed under.
+public struct DigestDraft: Sendable, Hashable {
+    public var topic: String
+    public var summary: String
+
+    public init(topic: String, summary: String) {
+        self.topic = topic
+        self.summary = summary
+    }
+}
+
 public struct AnswerDraft: Sendable, Hashable {
     public var text: String
     public var passages: [Int]
@@ -70,6 +81,8 @@ public protocol ReadingModel: Sendable {
     func overview(_ prompt: String, instructions: String, onPartial: @Sendable (String) -> Void) async throws -> String
     /// What a section says that helps answer a question.
     func notes(_ prompt: String, instructions: String) async throws -> [NoteDraft]
+    /// What a video says in a couple of sentences, and which of `topics` it belongs to.
+    func digest(_ prompt: String, instructions: String, topics: [String]) async throws -> DigestDraft
     /// The answer, and the passages it comes from.
     func answer(_ prompt: String, instructions: String, onPartial: @Sendable (AnswerDraft) -> Void) async throws -> AnswerDraft
 }

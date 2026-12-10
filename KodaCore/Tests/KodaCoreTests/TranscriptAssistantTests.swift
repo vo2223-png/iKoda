@@ -52,6 +52,11 @@ struct TranscriptAssistantTests {
             return [NoteDraft(passage: first, fact: "Fact \(first)"), NoteDraft(passage: 99_999, fact: "Invented")]
         }
 
+        func digest(_ prompt: String, instructions: String, topics: [String]) async throws -> DigestDraft {
+            try check(prompt)
+            return DigestDraft(topic: "Other", summary: "Digest.")
+        }
+
         func answer(_ prompt: String, instructions: String, onPartial: @Sendable (AnswerDraft) -> Void) async throws -> AnswerDraft {
             prompts.withLock { $0.append(prompt) }
             return AnswerDraft(text: "Because.", passages: [1, 99_999, 1])

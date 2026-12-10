@@ -142,7 +142,10 @@ public final class Library {
         history = []
         watched = []
         videoProgress = [:]
-        if let directory { TranscriptIndex.clear(in: directory) }
+        if let directory {
+            TranscriptIndex.clear(in: directory)
+            VideoDigestStore.clear(in: directory)
+        }
         save()
         saveHistory()
     }
