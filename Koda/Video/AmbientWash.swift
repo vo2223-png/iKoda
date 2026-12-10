@@ -23,9 +23,9 @@ struct AmbientWash: View {
         ], colors: palette.palette.mesh)
         .mask {
             LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black.opacity(0.6), location: 0.3),
-                                   .init(color: .clear, location: 0.65)], startPoint: .top, endPoint: .bottom)
+                                   .init(color: .clear, location: 0.72)], startPoint: .top, endPoint: .bottom)
         }
-        .opacity(shows ? (colorScheme == .dark ? 0.2 : 0.1) : 0)
+        .opacity(shows ? (colorScheme == .dark ? 0.3 : 0.15) : 0)
         .animation(.easeInOut(duration: 0.5), value: shows)
         .ignoresSafeArea()
         .allowsHitTesting(false)
