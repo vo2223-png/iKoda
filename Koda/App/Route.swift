@@ -22,6 +22,8 @@ enum Route: Hashable {
     case channel(id: String, name: String)
     /// The videos watched, most recent first.
     case watched
+    /// Passages of videos the listener kept.
+    case savedMoments
     /// A playlist of videos: Watch Later (`WL`), Liked Videos (`LL`).
     case videoPlaylist(id: String, title: String)
     /// A topic's shelves: Music, Live, News…
@@ -94,6 +96,7 @@ private struct RouteDestinations: ViewModifier {
         case .video(let video): VideoWatchView(video: video)
         case .channel(let id, let name): ChannelView(channelId: id, name: name)
         case .watched: VideoLibraryView()
+        case .savedMoments: SavedMomentsView()
         case .videoPlaylist(let id, let title): VideoPlaylistView(playlistId: id, title: title)
         case .explore(let topic): ExploreView(topic: topic)
         case .subscribedChannels: SubscribedChannelsView()

@@ -172,6 +172,7 @@ struct LibraryAskSheet: View {
                 .font(.scaled(.subheadline).weight(.semibold))
                 .foregroundStyle(.secondary)
             ForEach(request.answer.moments) { moment in
+                HStack(alignment: .top, spacing: 0) {
                 Button {
                     app.play(moment.video, at: moment.start)
                     dismiss()
@@ -193,11 +194,15 @@ struct LibraryAskSheet: View {
                     }
                     .padding(12)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(.fill.quinary, in: .rect(cornerRadius: 14, style: .continuous))
                     .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Play \(moment.video.title) from \(VideoScrubber.format(moment.start))")
+                SaveMomentButton(video: moment.video, start: moment.start, quote: moment.quote)
+                    .padding(.top, 4)
+                    .padding(.trailing, 2)
+                }
+                .background(.fill.quinary, in: .rect(cornerRadius: 14, style: .continuous))
                 .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }

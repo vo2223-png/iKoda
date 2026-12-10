@@ -52,6 +52,7 @@ struct TranscriptHitsSection: View {
                                 .font(.scaled(.subheadline).weight(.semibold))
                                 .lineLimit(1)
                             ForEach(hit.passages, id: \.self) { passage in
+                                HStack(alignment: .top, spacing: 0) {
                                 Button {
                                     app.play(hit.video, at: passage.start)
                                 } label: {
@@ -65,9 +66,12 @@ struct TranscriptHitsSection: View {
                                             .lineLimit(2)
                                             .multilineTextAlignment(.leading)
                                     }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
                                     .contentShape(.rect)
                                 }
                                 .buttonStyle(.plain)
+                                SaveMomentButton(video: hit.video, start: passage.start, quote: passage.text)
+                                }
                             }
                             if hit.count > hit.passages.count {
                                 Text("\(hit.count - hit.passages.count) more in this video")

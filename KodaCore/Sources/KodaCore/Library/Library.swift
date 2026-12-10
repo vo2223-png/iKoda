@@ -37,6 +37,8 @@ public final class Library {
     public private(set) var watched: [Video] = []
     /// How far each watched video got, by id: the bars on its frame and where it starts again.
     public private(set) var videoProgress: [String: VideoProgress] = [:]
+    /// Passages of videos the listener kept, newest first.
+    public private(set) var savedMoments: [SavedMoment] = []
     /// What the listener pinned to the top of Library, in the order pinned.
     public private(set) var pins: [Pin] = []
     /// When each saved album and playlist arrived here, keyed `album:<id>` and `playlist:<id>`,
@@ -227,6 +229,38 @@ public final class Library {
         let progress = VideoProgress(position: min(max(0, position), duration), duration: duration)
         guard videoProgress[videoId] != progress else { return }
         videoProgress[videoId] = progress
+        save()
+    }
+
+    // MARK: Saved moments
+
+    public func isSaved(_ videoId: String, at start: TimeInterval) -> Bool {
+        savedMoments.contains { SavedMoment.same($0, videoId, start) }
+    }
+
+    /// Keep a passage; one already kept at that place in the video stays as it is.
+    public func saveMoment(_ video: Video, at start: TimeInterval, quote: String) {
+        guard !isSaved(video.id, at: start) else { return }
+        savedMoments.insert(SavedMoment(video: video, start: start, quote: quote), at: 0)
+        save()
+    }
+
+    public func removeMoment(_ id: UUID) {
+        savedMoments.removeAll { $0.id == id }
+        save()
+    }
+
+    /// The saved moment at this place in the video, if there is one: the bookmark button's toggle.
+    public func removeMoment(_ videoId: String, at start: TimeInterval) {
+        savedMoments.removeAll { SavedMoment.same($0, videoId, start) }
+        save()
+    }
+
+    public func setNote(_ note: String, for id: UUID) {
+        guard let index = savedMoments.firstIndex(where: { $0.id == id }) else { return }
+        let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard savedMoments[index].note != trimmed else { return }
+        savedMoments[index].note = trimmed
         save()
     }
 
@@ -572,6 +606,7 @@ public final class Library {
         var androidPlaysImportedThrough: Date?
         var pins: [Pin] = []
         var savedDates: [String: Date] = [:]
+        var savedMoments: [SavedMoment] = []
 
         init() {}
 
@@ -596,6 +631,7 @@ public final class Library {
             // A pin of a kind a later version adds is dropped, not the whole file.
             pins = (try? c.decodeIfPresent([Lossy<Pin>].self, forKey: .pins))?.compactMap(\.value) ?? []
             savedDates = try c.decodeIfPresent([String: Date].self, forKey: .savedDates) ?? [:]
+            savedMoments = try c.decodeIfPresent([SavedMoment].self, forKey: .savedMoments) ?? []
         }
     }
 
@@ -628,6 +664,7 @@ public final class Library {
         androidPlaysImportedThrough = snapshot.androidPlaysImportedThrough
         pins = snapshot.pins
         savedDates = snapshot.savedDates
+        savedMoments = snapshot.savedMoments
     }
 
     /// Write the library a moment later, off the main thread, and only its newest state: with
@@ -703,6 +740,7 @@ public final class Library {
         snapshot.videoProgress = videoProgress
         snapshot.androidPlaysImportedThrough = androidPlaysImportedThrough
         snapshot.pins = pins
+        snapshot.savedMoments = savedMoments
         snapshot.savedDates = savedDates
         return snapshot
     }

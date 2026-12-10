@@ -291,7 +291,7 @@ struct TranscriptReader: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: Platform.isMac ? 18 : 22) {
                 ForEach(paragraphs) { paragraph in
-                    TranscriptParagraphRow(paragraph: paragraph, model: model, playback: playback,
+                    TranscriptParagraphRow(video: video, paragraph: paragraph, model: model, playback: playback,
                                            isWordTimed: isWordTimed, play: { play(from: paragraph) })
                         .id(paragraph.id)
                 }
@@ -388,6 +388,8 @@ private struct TranscriptClock: View {
 }
 
 private struct TranscriptParagraphRow: View {
+    let video: Video
+    @Environment(AppModel.self) private var app
     let paragraph: TranscriptParagraph
     let model: TranscriptModel
     let playback: VideoPlayback
@@ -452,6 +454,14 @@ private struct TranscriptParagraphRow: View {
         .animation(.smooth, value: place)
         .contextMenu {
             Button("Play from Here", systemImage: "play", action: play)
+            let saved = app.library.isSaved(video.id, at: paragraph.start)
+            Button(saved ? "Remove Saved Moment" : "Save Moment", systemImage: saved ? "bookmark.slash" : "bookmark") {
+                if saved {
+                    app.library.removeMoment(video.id, at: paragraph.start)
+                } else {
+                    app.library.saveMoment(video, at: paragraph.start, quote: paragraph.text)
+                }
+            }
             Button("Copy", systemImage: "doc.on.doc") { PlatformImages.copy(paragraph.text) }
             ShareLink(item: paragraph.text) { Label("Share", systemImage: "square.and.arrow.up") }
         }

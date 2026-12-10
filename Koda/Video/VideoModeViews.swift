@@ -121,6 +121,15 @@ struct VideoLibraryView: View {
                         }
                         .font(.scaled(.body).weight(.medium))
                     }
+                    if !library.savedMoments.isEmpty {
+                        Section {
+                            NavigationLink(value: Route.savedMoments) {
+                                Label("Saved Moments", systemImage: "bookmark")
+                                    .badge(library.savedMoments.count)
+                            }
+                        }
+                        .font(.scaled(.body).weight(.medium))
+                    }
                     Section {
                     ForEach(library.watched) { video in
                         NavigationLink(value: Route.video(video)) { VideoRow(video: video) }
@@ -131,7 +140,7 @@ struct VideoLibraryView: View {
                             }
                     }
                     } header: {
-                        if signedIn, !library.watched.isEmpty { Text("History") }
+                        if (signedIn || !library.savedMoments.isEmpty), !library.watched.isEmpty { Text("History") }
                     }
                 }
                 .listStyle(.plain)

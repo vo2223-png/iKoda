@@ -10,14 +10,14 @@ enum MacSection: Hashable {
     /// An album, playlist or artist pinned to the top of the sidebar.
     case pinned(Pin)
     /// YouTube: the Home feed, the subscriptions feed, and search results.
-    case videos, subscriptions, watched, videoSearch
+    case videos, subscriptions, watched, videoSearch, savedMoments
     /// YouTube: Watch Later or Liked Videos, a subscribed channel, a topic, every channel.
     case videoPlaylist(String), channel(String), explore(ExploreTopic), channels
 
     /// Video mode's places: the toolbar's search finds videos while one is open.
     var isVideo: Bool {
         switch self {
-        case .videos, .subscriptions, .watched, .videoSearch, .videoPlaylist, .channel, .explore, .channels: true
+        case .videos, .subscriptions, .watched, .videoSearch, .savedMoments, .videoPlaylist, .channel, .explore, .channels: true
         default: false
         }
     }
@@ -378,6 +378,9 @@ struct MacRootView: View {
                 sidebarRow("Search Results", "magnifyingglass", .videoSearch)
             }
             sidebarRow("Watch History", "clock.arrow.circlepath", .watched)
+            if !library.savedMoments.isEmpty {
+                sidebarRow("Saved Moments", "bookmark", .savedMoments, count: library.savedMoments.count)
+            }
             if signedIn {
                 sidebarRow("Watch Later", "clock", .videoPlaylist("WL"))
                 sidebarRow("Liked Videos", "hand.thumbsup", .videoPlaylist("LL"))
@@ -634,6 +637,7 @@ struct MacRootView: View {
         case .videos: VideoHomeView(feed: model.videoFeed(.home)).id(model.roster.activeID)
         case .subscriptions: VideoHomeView(feed: model.videoFeed(.subscriptions)).id(model.roster.activeID)
         case .watched: VideoLibraryView()
+        case .savedMoments: SavedMomentsView()
         case .videoPlaylist(let id): VideoPlaylistView(playlistId: id, title: id == "WL" ? "Watch Later" : "Liked Videos").id(id)
         case .channel(let id):
             ChannelView(channelId: id, name: model.subscribedChannels?.first { $0.id == id }?.name ?? "").id(id)
