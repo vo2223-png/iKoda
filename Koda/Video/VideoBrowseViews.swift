@@ -124,16 +124,11 @@ struct VideoPlaylistView: View {
     @Environment(AppModel.self) private var app
     @State private var state: LoadState<VideoPage> = .loading
     @State private var isLoadingMore = false
-    @State private var order = Order.saved
+    @State private var options = DigestListOptions()
     /// The videos to summarize once the listener has confirmed who reads them.
     @State private var confirming: [Video]?
 
     private var systemImage: String { playlistId == "WL" ? "clock" : "hand.thumbsup" }
-
-    enum Order: String, CaseIterable, Identifiable {
-        case saved = "Date Saved", title = "Title", topic = "Group by Topic"
-        var id: String { rawValue }
-    }
 
     var body: some View {
         Group {
@@ -143,6 +138,7 @@ struct VideoPlaylistView: View {
                         Button("Refresh", systemImage: "arrow.clockwise") { Task { await load() } }
                             .labelStyle(.iconOnly)
                             .keyboardShortcut("r", modifiers: .command)
+                        if let page = state.value, !page.videos.isEmpty { digestMenu(page).labelStyle(.iconOnly) }
                     }
                     content
                 }
@@ -152,50 +148,28 @@ struct VideoPlaylistView: View {
                         .padding(.vertical, 8)
                 }
                 .refreshable { await load() }
-                .safeAreaInset(edge: .bottom) { DigestProgressBar() }
-                .animation(.smooth, value: app.digests.isRunning)
-                .toolbar { sortMenu }
-                .confirmationDialog("Summarize \(confirming?.count ?? 0) video\(confirming?.count == 1 ? "" : "s")?",
-                                    isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }),
-                                    titleVisibility: .visible, presenting: confirming) { videos in
-                    Button("Summarize") { app.digests.summarize(videos, app: app) }
-                } message: { _ in
-                    let provider = app.settings.aiProvider
-                    Text(provider.isCloud ? "Their transcripts are sent to \(provider.title), which may count against your plan."
-                                          : "\(provider.title) reads their transcripts on this device.")
+                .toolbar {
+                    if let page = state.value, !page.videos.isEmpty { ToolbarItem { digestMenu(page) } }
                 }
             }
         }
+        .safeAreaInset(edge: .bottom) { DigestProgressBar() }
+        .animation(.smooth, value: app.digests.isRunning)
+        .summarizeConfirmation($confirming)
         .navigationTitle(title)
         .task { await load() }
-        .task(id: app.library.directory) { await app.digests.load(app.library.directory) }
+        .digestsLoaded()
     }
 
-    @ToolbarContentBuilder
-    private var sortMenu: some ToolbarContent {
-        if let page = state.value, !page.videos.isEmpty {
-            ToolbarItem {
-                Menu {
-                    Picker("Order", selection: $order) {
-                        ForEach(Order.allCases) { Text($0.rawValue).tag($0) }
-                    }
-                    let ready = app.digests.ready(in: shown(page.videos))
-                    if !ready.isEmpty {
-                        Divider()
-                        Button("Summarize \(ready.count) More", systemImage: "sparkles") { confirming = ready }
-                    }
-                } label: {
-                    Label("Sort", systemImage: "arrow.up.arrow.down")
-                }
-            }
-        }
+    private func digestMenu(_ page: VideoPage) -> some View {
+        DigestMenu(options: $options, originalTitle: "Date Saved", scope: title, videos: shown(page.videos), confirming: $confirming)
     }
 
     @ViewBuilder
     private var content: some View {
         switch state {
         case .loading:
-            list(Video.placeholders, digests: false).loadingPlaceholder()
+            rows([DigestSection(title: "", videos: Video.placeholders)], digests: false).loadingPlaceholder()
         case .failed(let message):
             ContentUnavailableView {
                 Label("Couldn't Load \(title)", systemImage: "wifi.exclamationmark")
@@ -211,7 +185,14 @@ struct VideoPlaylistView: View {
                                                      : "Videos you like appear here."))
                 .frame(maxWidth: .infinity, minHeight: 320)
         case .loaded(let page):
-            list(shown(page.videos))
+            let videos = shown(page.videos)
+            DigestFilterBar(options: $options, videos: videos)
+            let sections = options.sections(videos, digests: app.digests.digests)
+            if sections.allSatisfy({ $0.videos.isEmpty }) {
+                DigestNoMatches(options: $options)
+            } else {
+                rows(sections, digests: true)
+            }
             if page.continuation != nil {
                 LoadMoreTrigger { await loadMore() }
             }
@@ -219,18 +200,18 @@ struct VideoPlaylistView: View {
     }
 
     @ViewBuilder
-    private func list(_ videos: [Video], digests: Bool = true) -> some View {
-        if Platform.isMac {
-            VideoCardGrid(videos: videos)
-        } else {
-            ForEach(sections(videos, digests: digests), id: \.title) { section in
-                if section.title.isEmpty == false {
-                    Text(section.title)
-                        .font(.scaled(.subheadline).weight(.semibold))
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, VideoMetrics.side)
-                        .padding(.top, 6)
-                }
+    private func rows(_ sections: [DigestSection], digests: Bool) -> some View {
+        ForEach(sections) { section in
+            if section.title.isEmpty == false {
+                Text(section.title)
+                    .font(.scaled(.subheadline).weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, VideoMetrics.side)
+                    .padding(.top, 6)
+            }
+            if Platform.isMac {
+                VideoCardGrid(videos: section.videos, summarize: digests ? { confirming = [$0] } : nil)
+            } else {
                 ForEach(section.videos) { video in
                     VStack(alignment: .leading, spacing: 8) {
                         NavigationLink(value: Route.video(video)) { VideoRow(video: video) }
@@ -246,31 +227,6 @@ struct VideoPlaylistView: View {
                     .padding(.horizontal, VideoMetrics.side)
                 }
             }
-        }
-    }
-
-    /// The videos in the chosen order; by topic, a heading for each subject (the largest first,
-    /// "Other" and what has no summary yet last).
-    private func sections(_ videos: [Video], digests: Bool) -> [(title: String, videos: [Video])] {
-        guard digests else { return [("", videos)] }
-        switch order {
-        case .saved: return [("", videos)]
-        case .title: return [("", videos.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending })]
-        case .topic:
-            var groups: [String: [Video]] = [:]
-            for video in videos {
-                var topic = "Not Summarized"
-                if case .summary(let digest) = app.digests.status(video) { topic = digest.topic }
-                groups[topic, default: []].append(video)
-            }
-            let last = ["Other", "Not Summarized"]
-            return groups.keys
-                .sorted { a, b in
-                    let (la, lb) = (last.firstIndex(of: a), last.firstIndex(of: b))
-                    if la != nil || lb != nil { return (la ?? -1) < (lb ?? -1) }
-                    return (groups[a]!.count, b) > (groups[b]!.count, a)
-                }
-                .map { ("\($0) · \(groups[$0]!.count)", groups[$0]!) }
         }
     }
 

@@ -175,6 +175,11 @@ struct VideoCardGrid: View {
     var showsChannel = true
     /// A context menu item that takes the video off this list (Watched).
     var remove: ((Video) -> Void)?
+    /// Under each card, its summary or a way to make one; the closure is what asks for it.
+    var summarize: ((Video) -> Void)?
+    /// Under each card, its summary where it has one (search results).
+    var showsSummaries = false
+    @Environment(AppModel.self) private var app
     @State private var width: CGFloat = 0
 
     /// Cards fill the row, as many as are nearest a card 300 points wide at the Interface Size.
@@ -192,14 +197,24 @@ struct VideoCardGrid: View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: spacing, alignment: .top), count: columns),
                   spacing: CGFloat(28).scaled) {
             ForEach(videos) { video in
-                NavigationLink(value: Route.video(video)) {
-                    VideoCard(video: video, width: cardWidth, showsChannel: showsChannel)
-                }
-                .buttonStyle(.plain)
-                .contextMenu {
-                    VideoMenuItems(video: video)
-                    if let remove {
-                        Button("Remove from Watched", systemImage: "trash", role: .destructive) { remove(video) }
+                VStack(alignment: .leading, spacing: 8) {
+                    NavigationLink(value: Route.video(video)) {
+                        VideoCard(video: video, width: cardWidth, showsChannel: showsChannel)
+                    }
+                    .buttonStyle(.plain)
+                    .contextMenu {
+                        VideoMenuItems(video: video)
+                        if let summarize, case .available = app.digests.status(video) {
+                            Button("Summarize", systemImage: "sparkles") { summarize(video) }
+                        }
+                        if let remove {
+                            Button("Remove from Watched", systemImage: "trash", role: .destructive) { remove(video) }
+                        }
+                    }
+                    if let summarize {
+                        DigestLine(video: video) { summarize(video) }
+                    } else if showsSummaries {
+                        DigestText(video: video)
                     }
                 }
             }
@@ -310,6 +325,7 @@ struct VideoSearchResultsView: View {
                 guard let query = model.submitted else { return hits = [] }
                 hits = await app.transcriptHits(for: query)
             }
+            .digestsLoaded()
     }
 
     @ViewBuilder
@@ -364,13 +380,16 @@ struct VideoSearchResultsView: View {
                 .scrollIndicators(.hidden)
             }
             if Platform.isMac {
-                VideoCardGrid(videos: results.videos.videos)
+                VideoCardGrid(videos: results.videos.videos, showsSummaries: true)
             } else {
                 ForEach(results.videos.videos) { video in
-                    NavigationLink(value: Route.video(video)) { VideoCard(video: video, width: 420) }
-                        .buttonStyle(.plain)
-                        .contextMenu { VideoMenuItems(video: video) }
-                        .padding(.horizontal, VideoMetrics.side)
+                    VStack(alignment: .leading, spacing: 8) {
+                        NavigationLink(value: Route.video(video)) { VideoCard(video: video, width: 420) }
+                            .buttonStyle(.plain)
+                            .contextMenu { VideoMenuItems(video: video) }
+                        DigestText(video: video)
+                    }
+                    .padding(.horizontal, VideoMetrics.side)
                 }
             }
             if results.videos.continuation != nil {

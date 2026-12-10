@@ -161,9 +161,9 @@ public enum TranscriptIndex {
     }
 
     /// The passages across every kept video that best answer a question, best first, no more than
-    /// `perVideo` from one. Any of the question's words may match, the rarer ones counting more, so
+    /// `perVideo` from one, and only from `videoIds` when given. Any of the question's words may match, the rarer ones counting more, so
     /// a question in a sentence finds its passages.
-    public static func excerpts(for question: String, limit count: Int = 40, perVideo: Int = 4, in directory: URL) -> [Excerpt] {
+    public static func excerpts(for question: String, limit count: Int = 40, perVideo: Int = 4, videoIds: Set<String>? = nil, in directory: URL) -> [Excerpt] {
         let words = significantWords(question)
         guard let match = ftsQuery(words, joining: " OR ", prefixes: true),
               let db = Database(in: directory, create: false) else { return [] }
@@ -173,9 +173,9 @@ public enum TranscriptIndex {
             SELECT p.video, p.start, p.text FROM passage_fts
             JOIN passage p ON p.id = passage_fts.rowid
             WHERE passage_fts MATCH ? ORDER BY passage_fts.rank LIMIT ?
-            """, [.text(match), .int(count * perVideo * 4)]) { row in
+            """, [.text(match), .int(videoIds == nil ? count * perVideo * 4 : 5000)]) { row in
             let id = row.text(0)
-            guard perId[id, default: 0] < perVideo, rows.count < count else { return }
+            guard videoIds?.contains(id) ?? true, perId[id, default: 0] < perVideo, rows.count < count else { return }
             perId[id, default: 0] += 1
             rows.append((id, row.real(1), row.text(2)))
         }

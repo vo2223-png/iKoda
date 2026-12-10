@@ -87,6 +87,9 @@ struct VideoLibraryView: View {
     @Environment(AppModel.self) private var app
     @Environment(Library.self) private var library
     @State private var confirmsClear = false
+    @State private var options = DigestListOptions()
+    /// The videos to summarize once the listener has confirmed who reads them.
+    @State private var confirming: [Video]?
 
     private var signedIn: Bool { !Platform.isMac && app.roster.active.isSignedIn && !app.roster.active.isExpired }
 
@@ -96,15 +99,31 @@ struct VideoLibraryView: View {
                 MacPage {
                     MacPageTitle(title: "Watched") {
                         if !library.watched.isEmpty {
+                            digestMenu.labelStyle(.iconOnly)
                             Button("Clear…") { confirmsClear = true }
                         }
                     }
                     if library.watched.isEmpty {
                         empty.frame(maxWidth: .infinity, minHeight: 320)
                     } else {
-                        VideoCardGrid(videos: library.watched) { library.removeWatched($0.id) }
+                        DigestFilterBar(options: $options, videos: library.watched)
+                        let sections = options.sections(library.watched, digests: app.digests.digests)
+                        if sections.allSatisfy({ $0.videos.isEmpty }) {
+                            DigestNoMatches(options: $options)
+                        }
+                        ForEach(sections) { section in
+                            if !section.title.isEmpty {
+                                Text(section.title)
+                                    .font(.scaled(.subheadline).weight(.semibold))
+                                    .foregroundStyle(.secondary)
+                                    .padding(.horizontal, VideoMetrics.side)
+                            }
+                            VideoCardGrid(videos: section.videos, remove: { library.removeWatched($0.id) },
+                                          summarize: { confirming = [$0] })
+                        }
                     }
                 }
+                .safeAreaInset(edge: .bottom) { DigestProgressBar() }
             } else {
                 List {
                     if signedIn {
@@ -130,28 +149,52 @@ struct VideoLibraryView: View {
                         }
                         .font(.scaled(.body).weight(.medium))
                     }
-                    Section {
-                    ForEach(library.watched) { video in
-                        NavigationLink(value: Route.video(video)) { VideoRow(video: video) }
-                            .swipeActions {
-                                Button("Remove", systemImage: "trash", role: .destructive) {
-                                    withAnimation { library.removeWatched(video.id) }
+                    let sections = options.sections(library.watched, digests: app.digests.digests)
+                    ForEach(sections) { section in
+                        Section {
+                            if section.id == sections.first?.id, !library.watched.isEmpty {
+                                DigestFilterBar(options: $options, videos: library.watched)
+                                    .listRowInsets(EdgeInsets())
+                                    .listRowSeparator(.hidden)
+                                if section.videos.isEmpty { DigestNoMatches(options: $options).listRowSeparator(.hidden) }
+                            }
+                            ForEach(section.videos) { video in
+                                NavigationLink(value: Route.video(video)) {
+                                    VStack(alignment: .leading, spacing: 8) {
+                                        // Its own height, or the list squeezes the picture beside a summary.
+                                        VideoRow(video: video).fixedSize(horizontal: false, vertical: true)
+                                        DigestText(video: video)
+                                    }
+                                }
+                                .swipeActions {
+                                    Button("Remove", systemImage: "trash", role: .destructive) {
+                                        withAnimation { library.removeWatched(video.id) }
+                                    }
                                 }
                             }
-                    }
-                    } header: {
-                        if (signedIn || !library.savedMoments.isEmpty), !library.watched.isEmpty { Text("History") }
+                        } header: {
+                            if !section.title.isEmpty {
+                                Text(section.title)
+                            } else if (signedIn || !library.savedMoments.isEmpty), !library.watched.isEmpty {
+                                Text("History")
+                            }
+                        }
                     }
                 }
                 .listStyle(.plain)
                 .overlay { if library.watched.isEmpty, !signedIn { empty } }
+                .safeAreaInset(edge: .bottom) { DigestProgressBar() }
                 .toolbar {
                     if !library.watched.isEmpty {
-                        Button("Clear", role: .destructive) { confirmsClear = true }
+                        ToolbarItem { digestMenu }
+                        ToolbarItem { Button("Clear", role: .destructive) { confirmsClear = true } }
                     }
                 }
             }
         }
+        .animation(.smooth, value: app.digests.isRunning)
+        .summarizeConfirmation($confirming)
+        .digestsLoaded()
         .navigationTitle(Platform.isMac ? "Watched" : "Library")
         .confirmationDialog("Clear what you've watched?", isPresented: $confirmsClear, titleVisibility: .visible) {
             Button("Clear Watched", role: .destructive) {
@@ -160,6 +203,10 @@ struct VideoLibraryView: View {
         } message: {
             Text("Videos you've watched are removed from this list and no longer shape the Home feed.")
         }
+    }
+
+    private var digestMenu: some View {
+        DigestMenu(options: $options, originalTitle: "Recently Watched", scope: "Your History", videos: library.watched, confirming: $confirming)
     }
 
     private var empty: some View {

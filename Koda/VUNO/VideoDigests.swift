@@ -110,6 +110,9 @@ struct DigestLine: View {
                 .foregroundStyle(.secondary)
             } else {
                 switch digests.status(video) {
+                case .summary(let digest) where digest.summary.isEmpty:
+                    // A song, or a video with next to no speech: filed, with nothing to say about it.
+                    Label(digest.topic, systemImage: "tag").foregroundStyle(.tertiary)
                 case .summary(let digest):
                     Text(digest.summary).foregroundStyle(.secondary).lineLimit(3)
                 case .available:
@@ -128,6 +131,22 @@ struct DigestLine: View {
         .font(.scaled(.footnote))
         .frame(maxWidth: .infinity, alignment: .leading)
         .animation(.smooth, value: digests.digests[video.id])
+    }
+}
+
+/// A video's summary where one is only to be read (History, search results): nothing when it has none.
+struct DigestText: View {
+    let video: Video
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        if case .summary(let digest) = app.digests.status(video), !digest.summary.isEmpty {
+            Text(digest.summary)
+                .font(.scaled(.footnote))
+                .foregroundStyle(.secondary)
+                .lineLimit(3)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 }
 

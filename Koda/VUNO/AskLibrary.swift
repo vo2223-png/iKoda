@@ -11,6 +11,14 @@ final class LibraryAskRequest: Identifiable {
         case failed(String)
     }
 
+    /// The videos a question is limited to, when it is put to a list and not to everything.
+    struct Scope: Equatable {
+        var title: String
+        var ids: Set<String>
+    }
+
+    let scope: Scope?
+
     let id = UUID()
     var draft: String
     private(set) var question = ""
@@ -21,8 +29,9 @@ final class LibraryAskRequest: Identifiable {
     private(set) var videos = 0
     private var work: Task<Void, Never>?
 
-    init(question: String) {
+    init(question: String, scope: Scope? = nil) {
         draft = question
+        self.scope = scope
     }
 
     var isReading: Bool { state == .reading }
@@ -36,13 +45,15 @@ final class LibraryAskRequest: Identifiable {
         state = .reading
         let provider = app.settings.aiProvider
         let model = app.settings.aiModel(for: provider)
+        let scope = scope
         work = Task {
-            let excerpts = await Task.detached(priority: .userInitiated) { TranscriptIndex.excerpts(for: text, in: directory) }.value
+            let excerpts = await Task.detached(priority: .userInitiated) { TranscriptIndex.excerpts(for: text, videoIds: scope?.ids, in: directory) }.value
             guard !Task.isCancelled else { return }
             passages = excerpts.count
             videos = Set(excerpts.map(\.video.id)).count
             guard !excerpts.isEmpty else {
-                state = .failed("None of the videos Koda has read say anything about that. Search Inside Saved Videos, in Settings, reads more of them.")
+                state = .failed(scope.map { "None of the videos in \($0.title) that Koda has read say anything about that." }
+                                ?? "None of the videos Koda has read say anything about that. Search Inside Saved Videos, in Settings, reads more of them.")
                 return
             }
             let (updates, sink) = AsyncStream.makeStream(of: LibraryAnswer.self)
@@ -113,7 +124,10 @@ struct LibraryAskSheet: View {
                 .safeAreaBar(edge: .bottom) { providerMenu }
         } else {
             conversation
-                .task { if request.state == .idle { request.ask(app) } }
+                .task {
+                    if request.state == .idle { request.ask(app) }
+                    if request.draft.isEmpty { fieldFocused = true }
+                }
         }
     }
 
@@ -129,7 +143,18 @@ struct LibraryAskSheet: View {
     private var conversation: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                Text(request.question).font(.scaled(.headline))
+                if let scope = request.scope {
+                    Label("\(scope.title) · \(scope.ids.count) \(scope.ids.count == 1 ? "video" : "videos")", systemImage: "line.3.horizontal.decrease.circle")
+                        .font(.scaled(.subheadline))
+                        .foregroundStyle(.secondary)
+                }
+                if request.question.isEmpty {
+                    Text("Ask anything about these videos. Koda answers from the ones it has read.")
+                        .font(.scaled(.subheadline))
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text(request.question).font(.scaled(.headline))
+                }
                 if request.isReading, request.answer.text.isEmpty {
                     Label {
                         Text(request.passages == 0 ? "Looking through your videos" : "Reading \(request.passages) passages from \(request.videos) videos")
