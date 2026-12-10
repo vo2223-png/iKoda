@@ -37,6 +37,28 @@ final class AppSettings {
         }
     }
 
+    /// The colour of buttons, links, selections and highlights. Standard is Koda's own blue-violet,
+    /// the others are the system's, which adjust themselves for light and dark.
+    enum Accent: String, CaseIterable, Identifiable {
+        case standard, blue, purple, pink, red, orange, green, teal
+
+        var id: Self { self }
+        var title: String { rawValue.capitalized }
+        /// `nil` leaves the app's own accent colour in place.
+        var color: Color? {
+            switch self {
+            case .standard: nil
+            case .blue: .blue
+            case .purple: .purple
+            case .pink: .pink
+            case .red: .red
+            case .orange: .orange
+            case .green: .green
+            case .teal: .teal
+            }
+        }
+    }
+
     enum LyricsSize: String, CaseIterable, Identifiable {
         case small, standard, large
 
@@ -129,6 +151,7 @@ final class AppSettings {
     private let defaults = UserDefaults.standard
 
     var theme: Theme { didSet { defaults.set(theme.rawValue, forKey: Keys.theme) } }
+    var accent: Accent { didSet { defaults.set(accent.rawValue, forKey: Keys.accent) } }
     /// The cover's colours drift behind Now Playing; off, they hold still.
     var animatesPlayerBackground: Bool { didSet { defaults.set(animatesPlayerBackground, forKey: Keys.animatedBackground) } }
     var animatedArt: AnimatedArt { didSet { defaults.set(animatedArt.rawValue, forKey: Keys.animatedArt) } }
@@ -218,6 +241,7 @@ final class AppSettings {
 
     private enum Keys {
         static let theme = "koda.theme"
+        static let accent = "koda.accent"
         static let appIcon = "koda.appIcon"
         static let aiProvider = "koda.ai.provider"
         static let aiModels = "koda.ai.models"
@@ -262,6 +286,7 @@ final class AppSettings {
     init() {
         let d = UserDefaults.standard
         theme = d.string(forKey: Keys.theme).flatMap(Theme.init(rawValue:)) ?? .system
+        accent = d.string(forKey: Keys.accent).flatMap(Accent.init(rawValue:)) ?? .standard
         animatesPlayerBackground = d.object(forKey: Keys.animatedBackground) as? Bool ?? true
         // Wi-Fi only to begin with: a new album's loop is a few megabytes, about a song's worth.
         animatedArt = d.string(forKey: Keys.animatedArt).flatMap(AnimatedArt.init(rawValue:)) ?? .wifiOnly

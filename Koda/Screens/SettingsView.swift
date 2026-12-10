@@ -171,6 +171,11 @@ struct SettingsView: View {
                     } label: {
                         SettingLabel("Appearance", systemImage: "circle.lefthalf.filled", tint: .blue)
                     }
+                    VStack(alignment: .leading, spacing: 12) {
+                        SettingLabel("Accent Color", systemImage: "paintpalette.fill", tint: .pink)
+                        AccentPicker(selection: $settings.accent)
+                    }
+                    .padding(.vertical, 4)
                     // The Mac picks its Dock icon in its own Settings window.
                     if !Platform.isMac {
                         NavigationLink {

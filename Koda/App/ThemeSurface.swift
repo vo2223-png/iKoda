@@ -5,12 +5,14 @@ extension View {
     /// containers stop painting their own so the colour shows through. The plain themes leave
     /// the system's colours alone.
     @ViewBuilder
-    func themed(_ theme: AppSettings.Theme) -> some View {
-        if let surface = theme.surface {
-            preferredColorScheme(theme.colorScheme)
+    func themed(_ settings: AppSettings) -> some View {
+        if let surface = settings.theme.surface {
+            preferredColorScheme(settings.theme.colorScheme)
                 .background(surface.ignoresSafeArea())
+                .tint(settings.accent.color)
         } else {
-            preferredColorScheme(theme.colorScheme)
+            preferredColorScheme(settings.theme.colorScheme)
+                .tint(settings.accent.color)
         }
     }
 }

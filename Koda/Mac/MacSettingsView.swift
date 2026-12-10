@@ -653,6 +653,10 @@ private struct MacAppearancePane: View {
                 .pickerStyle(.segmented)
                 .fixedSize()
             }
+            MacSettingsRow(title: "Accent color",
+                           detail: "The colour of buttons, links and selections.") {
+                AccentPicker(selection: $settings.accent)
+            }
             MacSettingsRow(title: "App icon",
                            detail: "The icon in the Dock while Koda is open.") {
                 MacAppIconPicker(selection: $settings.appIcon)
