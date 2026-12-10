@@ -37,13 +37,21 @@ final class AppSettings {
         }
     }
 
-    /// The colour of buttons, links, selections and highlights. Standard is Koda's own blue-violet,
-    /// the others are the system's, which adjust themselves for light and dark.
+    /// The colour of buttons, links, selections and highlights. Standard is Koda's own blue-violet;
+    /// the next seven are the system's. The rest are a palette of soft naturals: each keeps its
+    /// own shade where it reads, and a deeper (or, for the two darkest, lighter) shade of the same
+    /// hue where it would otherwise fade into the page, so a button never disappears.
     enum Accent: String, CaseIterable, Identifiable {
         case standard, blue, purple, pink, red, orange, green, teal
+        case sapphire, arctic, lace, bubblegum, balletSlipper, sage, pistachio, spruce, peacock
 
         var id: Self { self }
-        var title: String { rawValue.capitalized }
+        var title: String {
+            switch self {
+            case .balletSlipper: "Ballet Slipper"
+            default: rawValue.capitalized
+            }
+        }
         /// `nil` leaves the app's own accent colour in place.
         var color: Color? {
             switch self {
@@ -55,8 +63,19 @@ final class AppSettings {
             case .orange: .orange
             case .green: .green
             case .teal: .teal
+            case .sapphire: .adaptive(light: "3F7F7A", dark: "72B0AB")
+            case .arctic: .adaptive(light: "4F8A88", dark: "BCDDDC")
+            case .lace: .adaptive(light: "B07A2E", dark: "FFEDD1")
+            case .bubblegum: .adaptive(light: "C9604A", dark: "FDC1B4")
+            case .balletSlipper: .adaptive(light: "D9573A", dark: "FE9179")
+            case .sage: .adaptive(light: "8C7536", dark: "CFB97E")
+            case .pistachio: .adaptive(light: "85702A", dark: "B89D47")
+            case .spruce: .adaptive(light: "355E58", dark: "6FA39B")
+            case .peacock: .adaptive(light: "053229", dark: "3E9C86")
             }
         }
+        /// Swatches pale enough in dark mode that a white check mark would vanish on them.
+        var isPaleInDark: Bool { [.arctic, .lace, .bubblegum].contains(self) }
     }
 
     enum LyricsSize: String, CaseIterable, Identifiable {
@@ -371,5 +390,22 @@ extension AppSettings {
             case .full: .infinity
             }
         }
+    }
+}
+
+private extension Color {
+    /// One colour for light appearance and another for dark, from six-digit hex. Nonisolated: the
+    /// system resolves it off the main thread while rendering.
+    nonisolated static func adaptive(light: String, dark: String) -> Color {
+        let light = Color(hex: light) ?? .gray, dark = Color(hex: dark) ?? .gray
+        #if os(iOS)
+        let lightColor = UIColor(light), darkColor = UIColor(dark)
+        return Color(UIColor { @Sendable traits in traits.userInterfaceStyle == .dark ? darkColor : lightColor })
+        #else
+        let lightColor = NSColor(light), darkColor = NSColor(dark)
+        return Color(NSColor(name: nil) { @Sendable appearance in
+            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? darkColor : lightColor
+        })
+        #endif
     }
 }

@@ -81,7 +81,7 @@ struct MotionLoop: View {
 
 extension Color {
     /// Apple's `RRGGBB` colours; nil for anything else.
-    init?(hex: String?) {
+    nonisolated init?(hex: String?) {
         guard let hex, hex.count == 6, let value = UInt32(hex, radix: 16) else { return nil }
         self.init(.sRGB,
                   red: Double((value >> 16) & 0xff) / 255,
