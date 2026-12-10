@@ -138,6 +138,7 @@ struct VideoLibraryView: View {
                                 Label("Channels", systemImage: "person.2")
                             }
                         }
+                        .listRowBackground(Color.clear)
                         .font(.scaled(.body).weight(.medium))
                     }
                     if !library.savedMoments.isEmpty {
@@ -147,6 +148,7 @@ struct VideoLibraryView: View {
                                     .badge(library.savedMoments.count)
                             }
                         }
+                        .listRowBackground(Color.clear)
                         .font(.scaled(.body).weight(.medium))
                     }
                     let sections = options.sections(library.watched, digests: app.digests.digests)
@@ -156,7 +158,10 @@ struct VideoLibraryView: View {
                                 DigestFilterBar(options: $options, videos: library.watched)
                                     .listRowInsets(EdgeInsets())
                                     .listRowSeparator(.hidden)
-                                if section.videos.isEmpty { DigestNoMatches(options: $options).listRowSeparator(.hidden) }
+                                    .listRowBackground(Color.clear)
+                                if section.videos.isEmpty {
+                                    DigestNoMatches(options: $options).listRowSeparator(.hidden).listRowBackground(Color.clear)
+                                }
                             }
                             ForEach(section.videos) { video in
                                 NavigationLink(value: Route.video(video)) {
@@ -171,12 +176,13 @@ struct VideoLibraryView: View {
                                         withAnimation { library.removeWatched(video.id) }
                                     }
                                 }
+                                .listRowBackground(Color.clear)
                             }
                         } header: {
                             if !section.title.isEmpty {
-                                Text(section.title)
+                                sectionTitle(section.title)
                             } else if (signedIn || !library.savedMoments.isEmpty), !library.watched.isEmpty {
-                                Text("History")
+                                sectionTitle("History")
                             }
                         }
                     }
@@ -203,6 +209,15 @@ struct VideoLibraryView: View {
         } message: {
             Text("Videos you've watched are removed from this list and no longer shape the Home feed.")
         }
+    }
+
+    /// A list's heading, as the shelves on Home have theirs: bold and in the text colour, on the
+    /// page itself and not in a band of its own.
+    private func sectionTitle(_ title: String) -> some View {
+        Text(title)
+            .font(.scaled(.title3).bold())
+            .foregroundStyle(Color.primary)
+            .textCase(nil)
     }
 
     private var digestMenu: some View {
