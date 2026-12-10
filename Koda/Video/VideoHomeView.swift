@@ -323,6 +323,7 @@ struct VideoSearchResultsView: View {
                 // The filters stay, so ones that left nothing can be changed or cleared.
                 VStack(alignment: .leading, spacing: 24) {
                     SearchFilterBar(model: model)
+                    TranscriptHitsSection(query: model.submitted)
                     ContentUnavailableView.search(text: model.submitted ?? "")
                         .frame(maxWidth: .infinity, minHeight: 320)
                 }
@@ -336,6 +337,7 @@ struct VideoSearchResultsView: View {
     private func content(_ results: VideoSearchResults) -> some View {
         LazyVStack(alignment: .leading, spacing: 24) {
             SearchFilterBar(model: model)
+            TranscriptHitsSection(query: model.submitted)
             if !results.channels.isEmpty {
                 ScrollView(.horizontal) {
                     HStack(alignment: .top, spacing: 18) {

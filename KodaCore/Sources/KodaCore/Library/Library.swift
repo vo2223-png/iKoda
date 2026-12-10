@@ -140,6 +140,7 @@ public final class Library {
         history = []
         watched = []
         videoProgress = [:]
+        if let directory { TranscriptIndex.clear(in: directory) }
         save()
         saveHistory()
     }
@@ -216,6 +217,7 @@ public final class Library {
     public func removeWatched(_ id: String) {
         watched.removeAll { $0.id == id }
         videoProgress[id] = nil
+        if let directory { TranscriptIndex.remove(id, in: directory) }
         save()
     }
 

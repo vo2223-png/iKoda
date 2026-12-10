@@ -967,6 +967,8 @@ struct VideoScrubber: View {
     let time: TimeInterval
     let duration: TimeInterval
     @Binding var isScrubbing: Bool
+    /// Moments to mark on the line, such as where a transcript search matches.
+    var marks: [TimeInterval] = []
     let seek: (TimeInterval) -> Void
     @State private var dragged: Double?
 
@@ -978,6 +980,13 @@ struct VideoScrubber: View {
                 ZStack(alignment: .leading) {
                     Capsule().fill(.white.opacity(0.3))
                     Capsule().fill(.white).frame(width: max(0, geometry.size.width * fraction))
+                    if duration > 0 {
+                        ForEach(marks, id: \.self) { mark in
+                            Circle().fill(.yellow)
+                                .frame(width: 6, height: 6)
+                                .offset(x: geometry.size.width * min(1, mark / duration) - 3)
+                        }
+                    }
                 }
                 .frame(height: dragged == nil ? 4 : 8)
                 .frame(maxHeight: .infinity)
@@ -1271,7 +1280,7 @@ private struct LiveScrubber: View {
     @Binding var isScrubbing: Bool
 
     var body: some View {
-        VideoScrubber(time: playback.time, duration: playback.duration, isScrubbing: $isScrubbing) { playback.seek(to: $0) }
+        VideoScrubber(time: playback.time, duration: playback.duration, isScrubbing: $isScrubbing, marks: playback.searchMarks) { playback.seek(to: $0) }
     }
 }
 
@@ -1328,6 +1337,12 @@ private struct MacTimeline: View {
                                 .offset(x: width * CGFloat(segment.start / duration))
                         }
                         .mask(track)
+                        // Where the transcript search being read matches.
+                        ForEach(playback.searchMarks, id: \.self) { mark in
+                            Circle().fill(.yellow)
+                                .frame(width: 7, height: 7)
+                                .offset(x: width * CGFloat(min(1, mark / duration)) - 3.5)
+                        }
                     }
                     Rectangle().fill(.white)
                         .frame(width: max(0, width * fraction))

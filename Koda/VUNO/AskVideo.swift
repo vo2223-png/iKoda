@@ -453,12 +453,12 @@ final class VideoAskRequest: Identifiable {
     let video: Video
     private(set) var phase = Phase.looking
 
-    init(video: Video, music: YouTubeMusic) {
+    init(video: Video, music: YouTubeMusic, onLoaded: ((Transcript) -> Void)? = nil) {
         self.video = video
         Task {
             do {
                 let tracks = try await music.videoStream(video.id).captionTracks
-                phase = .ready(AskModel(transcript: TranscriptModel(videoId: video.id, tracks: tracks)))
+                phase = .ready(AskModel(transcript: TranscriptModel(videoId: video.id, tracks: tracks, onLoaded: onLoaded)))
             } catch {
                 phase = .failed
             }

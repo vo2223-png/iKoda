@@ -239,7 +239,7 @@ struct VideoMenuItems: View {
         WatchLaterButton(video: video)
         if app.canAskVideos, !video.id.hasPrefix("placeholder") {
             Button("Ask About Video…", systemImage: "apple.intelligence") {
-                app.askRequest = VideoAskRequest(video: video, music: app.music)
+                app.askRequest = VideoAskRequest(video: video, music: app.music) { [app, video] in app.indexTranscript($0, of: video) }
             }
         }
         Divider()

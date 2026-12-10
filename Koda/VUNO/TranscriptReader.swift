@@ -53,9 +53,13 @@ final class TranscriptModel: Identifiable {
         var range: Range<String.Index>
     }
 
-    init(videoId: String, tracks: [CaptionTrack]) {
+    /// Told each time the track's own text arrives, so it can be kept for searching later.
+    @ObservationIgnored var onLoaded: ((Transcript) -> Void)?
+
+    init(videoId: String, tracks: [CaptionTrack], onLoaded: ((Transcript) -> Void)? = nil) {
         self.videoId = videoId
         self.tracks = tracks
+        self.onLoaded = onLoaded
         track = CaptionTrack.preferred(in: tracks, languages: Locale.preferredLanguages)
     }
 
@@ -71,6 +75,7 @@ final class TranscriptModel: Identifiable {
             let transcript = try await music.transcript(track)
             guard track == self.track else { return }
             state = .loaded(transcript)
+            onLoaded?(transcript)
             // A translation was asked for before the text came: it can start now.
             if let target = translatesInto, translationRequest == nil { translate(into: target) }
             findMatches()
@@ -203,6 +208,13 @@ final class TranscriptModel: Identifiable {
         matchJump += 1
     }
 
+    /// When each passage holding a match starts, for marking them on the video's timeline.
+    var matchTimes: [TimeInterval] {
+        guard let transcript = shown else { return [] }
+        let holding = Set(matches.map(\.paragraph))
+        return transcript.paragraphs.filter { holding.contains($0.id) }.map(\.start)
+    }
+
     var currentMatch: Match? { matches.indices.contains(matchIndex) ? matches[matchIndex] : nil }
     /// A passage holding matches stays still while spoken, so its marks can be read.
     func hasMatches(in paragraph: TranscriptParagraph) -> Bool { matches.contains { $0.paragraph == paragraph.id } }
@@ -324,6 +336,11 @@ struct TranscriptReader: View {
             }
         }
         .onAppear { scrollToCurrent(animated: false) }
+        // The matches also show on the video's timeline, while this video is the one playing.
+        .onChange(of: model.matches) {
+            playback.searchMarks = playback.current?.id == model.videoId ? model.matchTimes : []
+        }
+        .onDisappear { playback.searchMarks = [] }
     }
 
     /// The spoken passage rests a little below the top, with what was just said above it.

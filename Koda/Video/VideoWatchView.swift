@@ -379,7 +379,7 @@ struct VideoWatchView: View {
     /// Beside the video in a wide Mac window, as Transcript is; a sheet everywhere else.
     private func openAsk() {
         if transcript?.videoId != video.id {
-            transcript = TranscriptModel(videoId: video.id, tracks: playback.captionTracks)
+            transcript = TranscriptModel(videoId: video.id, tracks: playback.captionTracks) { [app, video] in app.indexTranscript($0, of: video) }
         }
         if ask?.videoId != video.id, let transcript {
             ask = AskModel(transcript: transcript)
@@ -394,7 +394,7 @@ struct VideoWatchView: View {
     /// Beside the video in a wide Mac window, as Up Next is; a sheet everywhere else.
     private func openTranscript() {
         if transcript?.videoId != video.id {
-            transcript = TranscriptModel(videoId: video.id, tracks: playback.captionTracks)
+            transcript = TranscriptModel(videoId: video.id, tracks: playback.captionTracks) { [app, video] in app.indexTranscript($0, of: video) }
         }
         if Platform.isMac, size.width >= 1020, !app.settings.videoTheater {
             sideColumn = .transcript

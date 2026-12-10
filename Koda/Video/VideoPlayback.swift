@@ -72,6 +72,8 @@ final class VideoPlayback {
     /// Sponsor, self-promotion and subscribe-reminder parts SponsorBlock marked in the playing
     /// video, skipped as they come (only with Skip Sponsors on).
     private(set) var sponsorSegments: [SponsorSegment] = []
+    /// Where the transcript search being read has its matches, marked on the timeline.
+    var searchMarks: [TimeInterval] = []
     /// The part just skipped, for the player to say so and offer to go back.
     private(set) var sponsorSkip: SponsorSkip?
     /// Whether SponsorBlock is asked about each video (Settings → Videos, off by default).
@@ -229,6 +231,7 @@ final class VideoPlayback {
         storyboard = nil
         captionTracks = []
         sponsorSegments = []
+        searchMarks = []
         sponsorSkip = nil
         skippedSegments = []
         pendingStart = start
