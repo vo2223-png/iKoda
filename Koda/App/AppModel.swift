@@ -70,6 +70,8 @@ final class AppModel {
     var onboarding: OnboardingView.Start?
     /// Ask This Video from a thumbnail's menu, shown as a sheet over the app (Koda/VUNO/AskVideo.swift).
     var askRequest: VideoAskRequest?
+    /// Ask Your Videos from a video search, a sheet over the app (Koda/VUNO/AskLibrary.swift).
+    var libraryAsk: LibraryAskRequest?
     /// Signed-in profiles' cookies (see Accounts.swift).
     let keychain: AccountKeychain
     /// The active profile's library is being brought in step with its account.

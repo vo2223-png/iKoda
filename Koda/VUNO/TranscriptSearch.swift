@@ -10,6 +10,12 @@ extension AppModel {
         Task.detached(priority: .utility) { TranscriptIndex.save(indexed, in: directory) }
     }
 
+    /// Opens a video at a moment, as a search result or an answer's citation does.
+    func play(_ video: Video, at start: TimeInterval) {
+        videos.play(video, startingAt: start)
+        open(.video(video))
+    }
+
     func transcriptHits(for query: String) async -> [TranscriptIndex.Hit] {
         guard let directory = library.directory else { return [] }
         return await Task.detached(priority: .userInitiated) { TranscriptIndex.search(query, in: directory) }.value
@@ -23,19 +29,31 @@ struct TranscriptHitsSection: View {
     let query: String?
     @Environment(AppModel.self) private var app
 
+    /// With matches, or a search long enough to be a question, which can still be asked.
+    static func shows(_ hits: [TranscriptIndex.Hit], for query: String?) -> Bool {
+        !hits.isEmpty || (query?.split(whereSeparator: \.isWhitespace).count ?? 0) >= 3
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-                    Label("In Videos You've Opened", systemImage: "text.magnifyingglass")
-                        .font(.scaled(.headline))
+                    HStack {
+                        Label(hits.isEmpty ? "Your Videos" : "In Your Videos", systemImage: "text.magnifyingglass")
+                            .font(.scaled(.headline))
+                        Spacer()
+                        Button("Ask", systemImage: "sparkles") {
+                            app.libraryAsk = LibraryAskRequest(question: query ?? "")
+                        }
+                        .buttonStyle(.glass)
+                        .controlSize(.small)
+                    }
                     ForEach(hits) { hit in
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(hit.video.title)
+                            Text(hit.video.title.isEmpty ? "Untitled Video" : hit.video.title)
                                 .font(.scaled(.subheadline).weight(.semibold))
                                 .lineLimit(1)
                             ForEach(hit.passages, id: \.self) { passage in
                                 Button {
-                                    app.videos.play(hit.video, startingAt: passage.start)
-                                    app.open(.video(hit.video))
+                                    app.play(hit.video, at: passage.start)
                                 } label: {
                                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                                         Text(VideoScrubber.format(passage.start))

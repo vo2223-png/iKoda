@@ -125,6 +125,7 @@ struct RootView: View {
         }
         .sheet(isPresented: $model.isAddingProfile) { AddProfileView().appEnvironment(model) }
         .sheet(item: $model.askRequest) { VideoAskSheet(request: $0).appEnvironment(model) }
+        .sheet(item: $model.libraryAsk) { LibraryAskSheet(request: $0).appEnvironment(model) }
         .fullScreenCover(item: $model.onboarding) { start in
             OnboardingView(start: start, music: model.music, library: model.library).appEnvironment(model)
         }
