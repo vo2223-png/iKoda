@@ -27,6 +27,8 @@ final class AppModel {
     let lastFM: LastFM
     /// The video player, beside the songs' (Koda/Video).
     let videos: VideoPlayback
+    /// Reads the captions of watched and saved videos, slowly, for searching them.
+    let transcriptCrawler = TranscriptCrawler()
     /// The API keys and model lists of the cloud AI providers (Koda/VUNO/AIAccess.swift).
     let ai: AIAccess
     /// The playing song on Discord; the Mac only, where the Discord app takes it from Koda directly.

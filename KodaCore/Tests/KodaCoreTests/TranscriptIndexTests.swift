@@ -50,4 +50,13 @@ import Testing
         TranscriptIndex.save(transcript("../escape", ["hello"]), in: directory)
         #expect(TranscriptIndex.search("hello", in: directory).isEmpty)
     }
+
+    @Test func aVideoWithNoCaptionsIsKnownButNeverFound() {
+        let directory = folder()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        TranscriptIndex.save(transcript("quiet", []), in: directory)
+        TranscriptIndex.save(transcript("talky", ["hello"]), in: directory)
+        #expect(TranscriptIndex.indexedIds(in: directory) == ["quiet", "talky"])
+        #expect(TranscriptIndex.search("hello", in: directory).map(\.video.id) == ["talky"])
+    }
 }

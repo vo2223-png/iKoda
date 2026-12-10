@@ -6,9 +6,7 @@ extension AppModel {
     /// was said. Written off the main thread; the profile's folder holds it.
     func indexTranscript(_ transcript: Transcript, of video: Video) {
         guard let directory = library.directory else { return }
-        let indexed = IndexedTranscript(
-            video: video,
-            passages: transcript.paragraphs.map { .init(start: $0.start, text: $0.text) })
+        let indexed = IndexedTranscript(video: video, transcript: transcript)
         Task.detached(priority: .utility) { TranscriptIndex.save(indexed, in: directory) }
     }
 

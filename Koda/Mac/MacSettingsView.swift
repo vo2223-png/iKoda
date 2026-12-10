@@ -534,6 +534,9 @@ private struct MacPlaybackPane: View {
                 }
                 MacSettingsToggle(title: "Autoplay next video", detail: "When a video ends, the next in Up Next starts after a short countdown.",
                                   isOn: $settings.autoplaysVideos)
+                MacSettingsToggle(title: "Search inside saved videos",
+                                  detail: "\(app.transcriptCrawler.summary) Reads the captions of history, Watch Later and Liked Videos slowly, at most 300 a day.",
+                                  isOn: app.transcriptCrawler.switchBinding(app))
                 if Platform.isMac {
                     MacSettingsToggle(title: "Preview on hover", detail: "Resting the pointer on a video plays it in its thumbnail, muted.",
                                       isOn: $settings.previewsVideosOnHover)

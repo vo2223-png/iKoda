@@ -2,7 +2,8 @@ import Foundation
 
 /// A video's words, kept on the device so a phrase can be found again later: "that video where
 /// he said …". One file per video in the profile's `Transcripts` folder, written only for videos
-/// whose transcript the listener opened, cleared with watch history.
+/// whose transcript the listener opened or the background crawl read (a video with no captions
+/// is kept with no passages, so it isn't asked again), cleared with watch history.
 public struct IndexedTranscript: Codable, Sendable {
     public struct Passage: Codable, Hashable, Sendable {
         public var start: TimeInterval
@@ -23,11 +24,15 @@ public struct IndexedTranscript: Codable, Sendable {
         self.added = added
         self.passages = passages
     }
+
+    public init(video: Video, transcript: Transcript) {
+        self.init(video: video, passages: transcript.paragraphs.map { .init(start: $0.start, text: $0.text) })
+    }
 }
 
 public enum TranscriptIndex {
     /// Most videos kept; the one added longest ago is dropped past this.
-    public static let limit = 300
+    public static let limit = 3000
     /// Most passages shown for one video.
     public static let passagesPerVideo = 3
 
@@ -58,6 +63,11 @@ public enum TranscriptIndex {
 
     public static func remove(_ videoId: String, in directory: URL) {
         if let url = file(videoId, in: directory) { try? FileManager.default.removeItem(at: url) }
+    }
+
+    /// The videos already kept, with or without words.
+    public static func indexedIds(in directory: URL) -> Set<String> {
+        Set(files(in: directory).map { $0.url.deletingPathExtension().lastPathComponent })
     }
 
     public static func clear(in directory: URL) {
