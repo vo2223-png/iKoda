@@ -21,14 +21,12 @@ extension AppModel {
 /// Above a video search's results: the videos already watched (with their transcript opened)
 /// whose words hold the search, each with the moments, which play from there.
 struct TranscriptHitsSection: View {
+    let hits: [TranscriptIndex.Hit]
     let query: String?
     @Environment(AppModel.self) private var app
-    @State private var hits: [TranscriptIndex.Hit] = []
 
     var body: some View {
-        Group {
-            if !hits.isEmpty {
-                VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 10) {
                     Label("In Videos You've Opened", systemImage: "text.magnifyingglass")
                         .font(.scaled(.headline))
                     ForEach(hits) { hit in
@@ -66,13 +64,7 @@ struct TranscriptHitsSection: View {
                         .background(.fill.quinary, in: .rect(cornerRadius: 14, style: .continuous))
                     }
                 }
-                .padding(.horizontal, VideoMetrics.side)
-            }
-        }
-        .task(id: query) {
-            guard let query, !query.isEmpty else { return hits = [] }
-            hits = await app.transcriptHits(for: query)
-        }
+        .padding(.horizontal, VideoMetrics.side)
     }
 
     /// The words around the first match, with every searched word in bold.

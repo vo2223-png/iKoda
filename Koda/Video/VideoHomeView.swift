@@ -301,8 +301,19 @@ struct ContinueWatchingShelf: View {
 struct VideoSearchResultsView: View {
     let model: VideoSearchModel
     @Environment(AppModel.self) private var app
+    /// Watched videos whose opened transcripts hold the search.
+    @State private var hits: [TranscriptIndex.Hit] = []
 
     var body: some View {
+        results
+            .task(id: model.submitted) {
+                guard let query = model.submitted else { return hits = [] }
+                hits = await app.transcriptHits(for: query)
+            }
+    }
+
+    @ViewBuilder
+    private var results: some View {
         switch model.state {
         case .loading, nil:
             content(VideoSearchResults(channels: [], videos: VideoPage(videos: Video.placeholders)))
@@ -323,7 +334,7 @@ struct VideoSearchResultsView: View {
                 // The filters stay, so ones that left nothing can be changed or cleared.
                 VStack(alignment: .leading, spacing: 24) {
                     SearchFilterBar(model: model)
-                    TranscriptHitsSection(query: model.submitted)
+                    if !hits.isEmpty { TranscriptHitsSection(hits: hits, query: model.submitted) }
                     ContentUnavailableView.search(text: model.submitted ?? "")
                         .frame(maxWidth: .infinity, minHeight: 320)
                 }
@@ -337,7 +348,7 @@ struct VideoSearchResultsView: View {
     private func content(_ results: VideoSearchResults) -> some View {
         LazyVStack(alignment: .leading, spacing: 24) {
             SearchFilterBar(model: model)
-            TranscriptHitsSection(query: model.submitted)
+            if !hits.isEmpty { TranscriptHitsSection(hits: hits, query: model.submitted) }
             if !results.channels.isEmpty {
                 ScrollView(.horizontal) {
                     HStack(alignment: .top, spacing: 18) {
