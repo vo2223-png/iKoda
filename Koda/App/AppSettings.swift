@@ -239,6 +239,8 @@ final class AppSettings {
     /// The video on the iPhone's watch page with the screen's own rounded corners.
     var playerShadowStrength: Double { didSet { defaults.set(playerShadowStrength, forKey: Keys.videoShadowStrength) } }
     var playerShadowDistance: Double { didSet { defaults.set(playerShadowDistance, forKey: Keys.videoShadowDistance) } }
+    /// The watch page takes a faint wash of the video's thumbnail colours.
+    var ambientWatchColor: Bool { didSet { defaults.set(ambientWatchColor, forKey: Keys.ambientWatchColor) } }
     var playerShadow: Bool { didSet { defaults.set(playerShadow, forKey: Keys.videoShadow) } }
     var roundsPlayerCorners: Bool { didSet { defaults.set(roundsPlayerCorners, forKey: Keys.videoRounded) } }
     /// How round the player's bottom corners are, in points; its top stays square.
@@ -296,6 +298,7 @@ final class AppSettings {
         static let videoBrightness = "koda.video.brightnessSwipe"
         static let videoRounded = "koda.video.roundedPlayer"
         static let videoShadow = "koda.video.playerShadow"
+        static let ambientWatchColor = "koda.video.ambientColor"
         static let videoShadowStrength = "koda.video.shadowStrength"
         static let videoShadowDistance = "koda.video.shadowDistance"
         static let videoCornerRadius = "koda.video.cornerRadius"
@@ -346,6 +349,7 @@ final class AppSettings {
         swipesForBrightness = d.object(forKey: Keys.videoBrightness) as? Bool ?? true
         roundsPlayerCorners = d.bool(forKey: Keys.videoRounded)
         playerShadow = d.bool(forKey: Keys.videoShadow)
+        ambientWatchColor = d.object(forKey: Keys.ambientWatchColor) as? Bool ?? true
         playerShadowStrength = d.object(forKey: Keys.videoShadowStrength) as? Double ?? 0.85
         playerShadowDistance = d.object(forKey: Keys.videoShadowDistance) as? Double ?? 24
         playerCornerRadius = d.object(forKey: Keys.videoCornerRadius) as? Double ?? 32

@@ -61,6 +61,7 @@ struct VideoWatchView: View {
         Group {
             if Platform.isMac { macBody } else { phoneBody }
         }
+        .background { AmbientWash(video: shown) }
         .navigationTitle(Platform.isMac ? shown.title : "")
         // On the iPhone full screen is a cover; the Mac draws it over the whole window instead
         // (MacRootView), since a cover presented while the window goes full screen got lost.

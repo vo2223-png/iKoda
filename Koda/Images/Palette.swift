@@ -14,11 +14,14 @@ struct Palette: Equatable, Sendable {
     var accent: Color
     /// Whether the background is light enough to need dark text.
     var isLight: Bool
+    /// A grey, black or white picture, with no colour worth tinting a page with.
+    var isMuted = false
 
     static let fallback = Palette(
         mesh: Array(repeating: Color(white: 0.16), count: 9),
         accent: .accentColor,
-        isLight: false)
+        isLight: false,
+        isMuted: true)
 }
 
 enum PaletteExtractor {
@@ -50,7 +53,7 @@ enum PaletteExtractor {
         var h: CGFloat = 0, s: CGFloat = 0, v: CGFloat = 0, a: CGFloat = 0
         vivid.getHue(&h, saturation: &s, brightness: &v, alpha: &a)
         let accent = s < 0.15 ? Color.white : Color(hue: h, saturation: min(0.85, max(s, 0.45)), brightness: max(v, 0.85))
-        return Palette(mesh: mesh, accent: accent, isLight: false)
+        return Palette(mesh: mesh, accent: accent, isLight: false, isMuted: s < 0.15)
     }
 
     private static func saturation(_ c: PlatformColor) -> CGFloat {
