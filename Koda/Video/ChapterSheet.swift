@@ -41,6 +41,7 @@ struct ChapterSheet: View {
     let playback: VideoPlayback
     let docked: PresentationDetent?
     @Environment(\.dismiss) private var dismiss
+    @Environment(AppModel.self) private var app
     @State private var detent: PresentationDetent
 
     init(chapters: [VideoChapter], video: Video, playback: VideoPlayback, docked: PresentationDetent?) {
@@ -53,13 +54,14 @@ struct ChapterSheet: View {
 
     var body: some View {
         let current = playback.current?.id == video.id ? VideoChapter.index(in: chapters, at: playback.time) : nil
+        let lines = app.chapterDigests.summaries(for: video, chapters: chapters)
         NavigationStack {
             ScrollViewReader { proxy in
                 List(Array(chapters.enumerated()), id: \.offset) { index, chapter in
                     Button {
                         playback.play(video, startingAt: chapter.start)
                     } label: {
-                        row(chapter, isCurrent: index == current)
+                        row(chapter, line: lines?.line(index), isCurrent: index == current)
                     }
                     .buttonStyle(.plain)
                     .listRowBackground(index == current ? Color.accentColor.opacity(0.12) : Color.clear)
@@ -74,13 +76,20 @@ struct ChapterSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done", systemImage: "checkmark") { dismiss() }
                 }
+                ToolbarItem(placement: .cancellationAction) {
+                    ChapterSummarizeButton(video: video, chapters: chapters, tracks: playback.current?.id == video.id ? playback.captionTracks : [])
+                        .labelStyle(.iconOnly)
+                }
             }
+        }
+        .safeAreaInset(edge: .bottom) {
+            ChapterSummaryProgress(video: video).padding(.horizontal, 16)
         }
         .dockedUnderPlayer(docked, detent: $detent)
         .sensoryFeedback(.selection, trigger: current)
     }
 
-    private func row(_ chapter: VideoChapter, isCurrent: Bool) -> some View {
+    private func row(_ chapter: VideoChapter, line: String?, isCurrent: Bool) -> some View {
         HStack(spacing: 12) {
             Rectangle()
                 .fill(.quaternary)
@@ -99,6 +108,13 @@ struct ChapterSheet: View {
                 Text(isCurrent ? "\(VideoScrubber.format(chapter.start)) · Playing" : VideoScrubber.format(chapter.start))
                     .font(.scaled(.caption).monospacedDigit())
                     .foregroundStyle(.secondary)
+                if let line {
+                    Text(line)
+                        .font(.scaled(.footnote))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(3)
+                        .padding(.top, 1)
+                }
             }
             Spacer(minLength: 0)
             if isCurrent {

@@ -100,6 +100,7 @@ struct VideoWatchView: View {
                 sideColumn = .upNext
             }
             await watch.load(music: app.music)
+            await app.chapterDigests.load(app.library.directory)
             if let page = watch.state.value {
                 playback.update(page.video.merged(over: video))
                 playback.setChapters(page.chapters, for: video.id)
@@ -677,14 +678,24 @@ private struct ChapterList: View {
     let chapters: [VideoChapter]
     let video: Video
     let playback: VideoPlayback
+    @Environment(AppModel.self) private var app
 
     var body: some View {
+        let lines = app.chapterDigests.summaries(for: video, chapters: chapters)
         VStack(alignment: .leading, spacing: 10) {
-            Text("Chapters").font(.scaled(.headline))
+            HStack {
+                Text("Chapters").font(.scaled(.headline))
+                Spacer()
+                ChapterSummarizeButton(video: video, chapters: chapters, tracks: playback.current?.id == video.id ? playback.captionTracks : [])
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.glass)
+                    .controlSize(.small)
+            }
+            ChapterSummaryProgress(video: video)
             ScrollView(.horizontal) {
                 HStack(alignment: .top, spacing: 12) {
                     ForEach(Array(chapters.enumerated()), id: \.offset) { index, chapter in
-                        ChapterCard(chapter: chapter, isCurrent: isCurrent(index)) {
+                        ChapterCard(chapter: chapter, line: lines?.line(index), isCurrent: isCurrent(index)) {
                             playback.play(video, startingAt: chapter.start)
                         }
                     }
@@ -705,6 +716,7 @@ private struct ChapterList: View {
 
 private struct ChapterCard: View {
     let chapter: VideoChapter
+    let line: String?
     let isCurrent: Bool
     let action: () -> Void
 
@@ -731,12 +743,20 @@ private struct ChapterCard: View {
                 Text(VideoScrubber.format(chapter.start))
                     .font(.scaled(.caption).monospacedDigit())
                     .foregroundStyle(isCurrent ? Color.accentColor : .secondary)
+                if let line {
+                    Text(line)
+                        .font(.scaled(.caption))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(4)
+                        .multilineTextAlignment(.leading)
+                }
             }
             .frame(width: CGFloat(168).scaled)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(chapter.title), at \(VideoScrubber.format(chapter.start))")
+        .accessibilityHint(line ?? "")
     }
 }
 

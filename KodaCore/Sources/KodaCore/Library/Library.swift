@@ -145,6 +145,7 @@ public final class Library {
         if let directory {
             TranscriptIndex.clear(in: directory)
             VideoDigestStore.clear(in: directory)
+            ChapterSummaryStore.clear(in: directory)
         }
         save()
         saveHistory()
