@@ -14,6 +14,19 @@ struct VideoExtrasTests {
         #expect(VideoChapter.current(in: chapters, at: 12)?.title == "The cool thing")
     }
 
+    @Test func nextAndPreviousChapter() {
+        let chapters = [VideoChapter(title: "A", start: 0), VideoChapter(title: "B", start: 60), VideoChapter(title: "C", start: 120)]
+        #expect(VideoChapter.index(in: chapters, at: 75) == 1)
+        #expect(VideoChapter.next(in: chapters, after: 10)?.title == "B")
+        // Just after a jump to B's start, the next is C, not B again.
+        #expect(VideoChapter.next(in: chapters, after: 60.2)?.title == "C")
+        #expect(VideoChapter.next(in: chapters, after: 130) == nil)
+        // Back goes to the start of this chapter, or to the one before in its first seconds.
+        #expect(VideoChapter.previous(in: chapters, before: 90)?.title == "B")
+        #expect(VideoChapter.previous(in: chapters, before: 61)?.title == "A")
+        #expect(VideoChapter.previous(in: chapters, before: 1)?.title == "A")
+    }
+
     @Test func noChaptersWithoutMarkers() {
         #expect(VideoPages.chapters(JSON([String: Any]())).isEmpty)
     }

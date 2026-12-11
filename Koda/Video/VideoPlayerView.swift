@@ -583,7 +583,7 @@ struct VideoPlayerView: View {
     }
 
     private enum DragKind {
-        case enterFullScreen, minimize, exitFullScreen, brightness
+        case enterFullScreen, minimize, exitFullScreen, brightness, chapter
     }
 
     /// Up for full screen, down to leave it (or, inline, to the mini player); in full screen the
@@ -594,7 +594,12 @@ struct VideoPlayerView: View {
                 guard !isBoosting, !isScrubbing else { return }
                 let dx = value.translation.width, dy = value.translation.height
                 if drag == nil {
-                    // Sideways is the scrubber's; only a clearly vertical drag is ours.
+                    // A clearly sideways drag moves between chapters (when there are any); the
+                    // scrubber's own drag sets `isScrubbing` first, so it never gets here.
+                    if abs(dx) > abs(dy) * 1.4 {
+                        if isThis, playback.chapters.count > 1 { drag = .chapter }
+                        return
+                    }
                     guard abs(dy) > abs(dx) * 1.4 else { return }
                     drag = kind(start: value.startLocation, down: dy > 0)
                     if drag == .brightness {
@@ -624,12 +629,18 @@ struct VideoPlayerView: View {
                         commits += 1
                         playback.isFullScreen = false
                     }
-                case nil:
+                case .chapter, nil:
                     break
                 }
             }
             .onEnded { value in
                 defer { drag = nil }
+                if drag == .chapter {
+                    let dx = value.translation.width
+                    guard abs(dx) > 50 || abs(value.predictedEndTranslation.width) > 160 else { return }
+                    changeChapter(forward: dx < 0)
+                    return
+                }
                 guard drag == .minimize else { return }
                 if value.translation.height > 110 || value.predictedEndTranslation.height > 260, let onMinimize {
                     commits += 1
@@ -638,6 +649,19 @@ struct VideoPlayerView: View {
                     withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { pullDown = 0 }
                 }
             }
+    }
+
+    /// Left goes to the next chapter, right back to the start of this one (or the one before).
+    private func changeChapter(forward: Bool) {
+        let chapters = playback.chapters, time = playback.time
+        let target = forward ? VideoChapter.next(in: chapters, after: time) : VideoChapter.previous(in: chapters, before: time)
+        guard let target else {
+            withAnimation(.smooth) { note = "Last Chapter" }
+            return
+        }
+        commits += 1
+        playback.seek(to: target.start)
+        withAnimation(.smooth) { note = target.title }
     }
 
     private func kind(start: CGPoint, down: Bool) -> DragKind? {
@@ -969,6 +993,9 @@ struct VideoScrubber: View {
     @Binding var isScrubbing: Bool
     /// Moments to mark on the line, such as where a transcript search matches.
     var marks: [TimeInterval] = []
+    /// The video's chapters: the line breaks at each, a drag ticks as it crosses one, and the
+    /// chapter under the finger is named above the line.
+    var chapters: [VideoChapter] = []
     let seek: (TimeInterval) -> Void
     @State private var dragged: Double?
 
@@ -977,9 +1004,11 @@ struct VideoScrubber: View {
         let shown = duration * fraction
         VStack(spacing: 4) {
             GeometryReader { geometry in
+                let track = ChapterTrack(starts: duration > 0 ? chapters.map { CGFloat($0.start / duration) } : [])
                 ZStack(alignment: .leading) {
-                    Capsule().fill(.white.opacity(0.3))
-                    Capsule().fill(.white).frame(width: max(0, geometry.size.width * fraction))
+                    track.fill(.white.opacity(0.3))
+                    track.fill(.white)
+                        .mask(alignment: .leading) { Rectangle().frame(width: max(0, geometry.size.width * fraction)) }
                     if duration > 0 {
                         ForEach(marks, id: \.self) { mark in
                             Circle().fill(.yellow)
@@ -990,6 +1019,20 @@ struct VideoScrubber: View {
                 }
                 .frame(height: dragged == nil ? 4 : 8)
                 .frame(maxHeight: .infinity)
+                .overlay(alignment: .topLeading) {
+                    if dragged != nil, let chapter = VideoChapter.current(in: chapters, at: shown) {
+                        Text(chapter.title)
+                            .font(.scaled(.caption).weight(.semibold))
+                            .lineLimit(1)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .glassEffect(.regular, in: .capsule)
+                            .fixedSize()
+                            .alignmentGuide(.leading) { $0.width / 2 - geometry.size.width * fraction }
+                            .alignmentGuide(.top) { $0.height + 6 }
+                            .transition(.opacity)
+                    }
+                }
                 .contentShape(.rect)
                 .gesture(
                     DragGesture(minimumDistance: 0)
@@ -1008,6 +1051,9 @@ struct VideoScrubber: View {
                 )
             }
             .frame(height: 22)
+            .sensoryFeedback(.selection, trigger: dragged.map { VideoChapter.index(in: chapters, at: duration * $0) ?? -1 }) { _, new in
+                new != nil
+            }
             HStack {
                 Text(Self.format(shown))
                 Spacer()
@@ -1021,6 +1067,12 @@ struct VideoScrubber: View {
         .accessibilityValue("\(Self.format(shown)) of \(Self.format(duration))")
         .accessibilityAdjustableAction { direction in
             seek(time + (direction == .increment ? 10 : -10))
+        }
+        .accessibilityAction(named: "Next Chapter") {
+            if let next = VideoChapter.next(in: chapters, after: time) { seek(next.start) }
+        }
+        .accessibilityAction(named: "Previous Chapter") {
+            if let back = VideoChapter.previous(in: chapters, before: time) { seek(back.start) }
         }
     }
 
@@ -1280,7 +1332,8 @@ private struct LiveScrubber: View {
     @Binding var isScrubbing: Bool
 
     var body: some View {
-        VideoScrubber(time: playback.time, duration: playback.duration, isScrubbing: $isScrubbing, marks: playback.searchMarks) { playback.seek(to: $0) }
+        VideoScrubber(time: playback.time, duration: playback.duration, isScrubbing: $isScrubbing, marks: playback.searchMarks,
+                      chapters: playback.chapters) { playback.seek(to: $0) }
     }
 }
 
@@ -1398,7 +1451,7 @@ private struct MacTimeline: View {
 }
 
 /// The timeline's line, broken where each chapter after the first starts.
-private nonisolated struct ChapterTrack: Shape {
+nonisolated struct ChapterTrack: Shape {
     /// Where chapters start, as fractions of the video.
     let starts: [CGFloat]
 

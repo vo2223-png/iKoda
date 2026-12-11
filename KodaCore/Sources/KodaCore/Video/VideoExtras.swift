@@ -23,6 +23,24 @@ public struct VideoChapter: Sendable, Hashable, Codable {
     public static func current(in chapters: [VideoChapter], at seconds: TimeInterval) -> VideoChapter? {
         chapters.last { $0.start <= seconds }
     }
+
+    /// The position of the chapter playing at `seconds`; nil before the first one starts.
+    public static func index(in chapters: [VideoChapter], at seconds: TimeInterval) -> Int? {
+        chapters.lastIndex { $0.start <= seconds }
+    }
+
+    /// The chapter after the one playing at `seconds`; nil in the last one.
+    public static func next(in chapters: [VideoChapter], after seconds: TimeInterval) -> VideoChapter? {
+        chapters.first { $0.start > seconds + 0.5 }
+    }
+
+    /// Where "back a chapter" goes from `seconds`: the start of the chapter playing, or, within its
+    /// first three seconds, the chapter before it, as a music player's Previous does.
+    public static func previous(in chapters: [VideoChapter], before seconds: TimeInterval) -> VideoChapter? {
+        guard let index = index(in: chapters, at: seconds) else { return chapters.first }
+        if seconds - chapters[index].start < 3, index > 0 { return chapters[index - 1] }
+        return chapters[index]
+    }
 }
 
 extension VideoPages {

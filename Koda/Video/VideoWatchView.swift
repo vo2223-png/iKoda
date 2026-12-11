@@ -26,6 +26,7 @@ struct VideoWatchView: View {
     @State private var size: CGSize = .zero
     @State private var showsComments = false
     @State private var showsQueue = false
+    @State private var showsChapters = false
     /// The height under the iPhone's player, down to the screen's edge: where the comments and
     /// the queue rest as sheets, leaving the video in sight.
     @State private var spaceUnderPlayer: CGFloat = 0
@@ -79,6 +80,9 @@ struct VideoWatchView: View {
         }
         .sheet(isPresented: $showsQueue) {
             VideoQueueSheet(playback: playback, docked: docked).appEnvironment(app)
+        }
+        .sheet(isPresented: $showsChapters) {
+            ChapterSheet(chapters: playback.chapters, video: shown, playback: playback, docked: docked).appEnvironment(app)
         }
         .sheet(item: $transcriptSheet) { transcript in
             TranscriptSheet(model: transcript, video: shown, playback: playback, docked: docked).appEnvironment(app)
@@ -267,6 +271,9 @@ struct VideoWatchView: View {
                 .font(Platform.isMac ? .scaled(.title2).bold() : .scaled(.title3).bold())
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
+            if !Platform.isMac, playback.current?.id == video.id, !playback.chapters.isEmpty {
+                ChapterPill(chapters: playback.chapters, playback: playback) { showsChapters = true }
+            }
             switch watch.state {
             case .loaded(let page):
                 if Platform.isMac {
