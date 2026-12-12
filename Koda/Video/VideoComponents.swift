@@ -38,6 +38,14 @@ struct VideoThumbnail: View {
             #endif
             .overlay(alignment: .bottom) { progress }
             .clipShape(.rect(cornerRadius: cornerRadius, style: .continuous))
+            // A hairline edge so a frame that matches the page (a dark scene on a dark page) still reads
+            // as a card. Not inside the player, which has none.
+            .overlay {
+                if showsProgress {
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(0.14), lineWidth: 1 / scale)
+                }
+            }
             .overlay(alignment: .bottomTrailing) { badge }
             .task(id: video.id) {
                 guard !video.id.hasPrefix("placeholder") else { return }
