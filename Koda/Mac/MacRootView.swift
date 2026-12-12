@@ -307,6 +307,7 @@ struct MacRootView: View {
         // The channels under Subscriptions: one call (YouTube's sidebar), once there is a place for them.
         .task(id: "\(model.roster.activeID)|\(model.settings.videoModeEnabled)|\(model.subscribedChannels == nil)") {
             if model.settings.videoModeEnabled, model.subscribedChannels == nil { await model.loadSubscribedChannels() }
+            if model.settings.videoModeEnabled, model.savedVideoPlaylists == nil { await model.loadSavedVideoPlaylists() }
         }
         // A launch opens on the side last used.
         .onAppear {
@@ -384,6 +385,13 @@ struct MacRootView: View {
             if signedIn {
                 sidebarRow("Watch Later", "clock", .videoPlaylist("WL"))
                 sidebarRow("Liked Videos", "hand.thumbsup", .videoPlaylist("LL"))
+            }
+        }
+        if signedIn, let playlists = model.savedVideoPlaylists, !playlists.isEmpty {
+            Section("Playlists") {
+                ForEach(playlists) { playlist in
+                    sidebarRow(playlist.title, "list.bullet.rectangle", .videoPlaylist(playlist.id))
+                }
             }
         }
         if signedIn, let channels = model.subscribedChannels, !channels.isEmpty {
@@ -638,7 +646,9 @@ struct MacRootView: View {
         case .subscriptions: VideoHomeView(feed: model.videoFeed(.subscriptions)).id(model.roster.activeID)
         case .watched: VideoLibraryView()
         case .savedMoments: SavedMomentsView()
-        case .videoPlaylist(let id): VideoPlaylistView(playlistId: id, title: id == "WL" ? "Watch Later" : "Liked Videos").id(id)
+        case .videoPlaylist(let id):
+            VideoPlaylistView(playlistId: id, title: id == "WL" ? "Watch Later" : id == "LL" ? "Liked Videos"
+                              : model.savedVideoPlaylists?.first { $0.id == id }?.title ?? "Playlist").id(id)
         case .channel(let id):
             ChannelView(channelId: id, name: model.subscribedChannels?.first { $0.id == id }?.name ?? "").id(id)
         case .explore(let topic): ExploreView(topic: topic).id(topic)

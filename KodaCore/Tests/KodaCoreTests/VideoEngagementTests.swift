@@ -196,3 +196,37 @@ import Testing
         #expect(channels.first?.avatar != nil)
     }
 }
+
+/// The account's Library page of playlists. The shapes are cut down from the lockups and grid rows
+/// YouTube sends elsewhere, not captured signed in: they are checked against a real account by hand.
+@Suite struct SavedPlaylistsTests {
+    @Test func theLibraryListsPlaylistsExceptWatchLaterAndLiked() throws {
+        let root = JSON(try JSONSerialization.jsonObject(with: Data(#"""
+        {"items":[
+          {"lockupViewModel":{"contentId":"WL","contentType":"LOCKUP_CONTENT_TYPE_PLAYLIST",
+            "metadata":{"lockupMetadataViewModel":{"title":{"content":"Watch later"}}}}},
+          {"lockupViewModel":{"contentId":"PLabc","contentType":"LOCKUP_CONTENT_TYPE_PLAYLIST",
+            "contentImage":{"collectionThumbnailViewModel":{"primaryThumbnail":{"thumbnailViewModel":{
+              "image":{"sources":[{"url":"https://i.ytimg.com/vi/x/hq.jpg","width":480,"height":270}]},
+              "overlays":[{"thumbnailOverlayBadgeViewModel":{"thumbnailBadges":[{"thumbnailBadgeViewModel":{"text":"42 videos"}}]}}]}}}},
+            "metadata":{"lockupMetadataViewModel":{"title":{"content":"Cooking"}}}}},
+          {"gridPlaylistRenderer":{"playlistId":"PLold","title":{"runs":[{"text":"Old Row"}]},
+            "videoCountText":{"runs":[{"text":"7"},{"text":" videos"}]},
+            "thumbnail":{"thumbnails":[{"url":"https://i.ytimg.com/vi/y/hq.jpg","width":320,"height":180}]}}},
+          {"lockupViewModel":{"contentId":"PLabc","contentType":"LOCKUP_CONTENT_TYPE_PLAYLIST",
+            "metadata":{"lockupMetadataViewModel":{"title":{"content":"Cooking"}}}}},
+          {"lockupViewModel":{"contentId":"vid1","contentType":"LOCKUP_CONTENT_TYPE_VIDEO"}}]}
+        """#.utf8)))
+        let playlists = VideoPages.playlists(root)
+        #expect(playlists.map(\.id) == ["PLabc", "PLold"])
+        #expect(playlists[0].title == "Cooking")
+        #expect(playlists[0].count == "42 videos")
+        #expect(playlists[0].thumbnail != nil)
+        #expect(playlists[1].title == "Old Row")
+        #expect(playlists[1].count == "7 videos")
+    }
+
+    @Test func aPageWithNoPlaylistsIsEmpty() {
+        #expect(VideoPages.playlists(JSON(["items": []])).isEmpty)
+    }
+}

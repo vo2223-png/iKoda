@@ -81,6 +81,13 @@ extension YouTubeMusic {
         return page
     }
 
+    /// The playlists the signed-in account made or saved (YouTube's Library page), kept ten minutes.
+    public func savedPlaylists() async throws -> [VideoPlaylistSummary] {
+        try await page("playlists") { [api] in
+            VideoPages.playlists(try await api.web("browse", ["browseId": "FEplaylist_aggregation"], signing: .required))
+        }
+    }
+
     /// The channels the signed-in account subscribes to, from YouTube's sidebar (`guide`): one
     /// call, kept ten minutes.
     public func subscribedChannels() async throws -> [ChannelRef] {

@@ -30,6 +30,8 @@ enum Route: Hashable {
     case explore(ExploreTopic)
     /// The channels the account subscribes to.
     case subscribedChannels
+    /// The playlists the account made or saved on YouTube.
+    case savedVideoPlaylists
     /// Songs the app put together, such as Your Mix.
     case songList(title: String, subtitle: String?, songs: [Song])
     /// The player, as a page of its own on the Mac, zooming out of the player bar's cover.
@@ -100,6 +102,7 @@ private struct RouteDestinations: ViewModifier {
         case .videoPlaylist(let id, let title): VideoPlaylistView(playlistId: id, title: title)
         case .explore(let topic): ExploreView(topic: topic)
         case .subscribedChannels: SubscribedChannelsView()
+        case .savedVideoPlaylists: SavedVideoPlaylistsView()
         case .songList(let title, let subtitle, let songs): SongListView(title: title, subtitle: subtitle, songs: songs)
         case .nowPlaying: NowPlayingPage()
         }

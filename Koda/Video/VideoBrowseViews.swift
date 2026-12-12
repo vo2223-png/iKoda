@@ -265,6 +265,49 @@ struct VideoPlaylistView: View {
 }
 
 /// Every channel the account subscribes to, as YouTube's sidebar lists them.
+/// The playlists the account made or saved on YouTube, each opening like Watch Later does.
+struct SavedVideoPlaylistsView: View {
+    @Environment(AppModel.self) private var app
+    @State private var failed = false
+
+    var body: some View {
+        Group {
+            if let playlists = app.savedVideoPlaylists, !playlists.isEmpty {
+                List(playlists) { playlist in
+                    NavigationLink(value: Route.videoPlaylist(id: playlist.id, title: playlist.title)) {
+                        HStack(spacing: 12) {
+                            AsyncImage(url: playlist.thumbnail?.url) { $0.resizable().aspectRatio(16 / 9, contentMode: .fill) } placeholder: { Rectangle().fill(.quaternary) }
+                                .frame(width: 96, height: 54)
+                                .clipShape(.rect(cornerRadius: 8, style: .continuous))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(playlist.title).font(.scaled(.body).weight(.medium)).lineLimit(2)
+                                if let count = playlist.count {
+                                    Text(count).font(.scaled(.subheadline)).foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    }
+                }
+                .listStyle(.plain)
+                .refreshable { await app.loadSavedVideoPlaylists() }
+            } else if app.savedVideoPlaylists == nil, !failed {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if failed {
+                ContentUnavailableView("Couldn't Load Playlists", systemImage: "wifi.exclamationmark",
+                                       description: Text("Check your connection and try again."))
+            } else {
+                ContentUnavailableView("No Playlists", systemImage: "list.bullet.rectangle",
+                                       description: Text("Playlists you make or save on YouTube appear here."))
+            }
+        }
+        .navigationTitle("Playlists")
+        .task {
+            await app.loadSavedVideoPlaylists()
+            failed = app.savedVideoPlaylists == nil
+        }
+    }
+}
+
 struct SubscribedChannelsView: View {
     @Environment(AppModel.self) private var app
 

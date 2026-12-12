@@ -126,6 +126,21 @@ public struct VideoShelf: Sendable, Identifiable {
     }
 }
 
+public struct VideoPlaylistSummary: Identifiable, Hashable, Sendable {
+    public var id: String
+    public var title: String
+    /// "42 videos", when the row says.
+    public var count: String?
+    public var thumbnail: Artwork?
+
+    public init(id: String, title: String, count: String? = nil, thumbnail: Artwork? = nil) {
+        self.id = id
+        self.title = title
+        self.count = count
+        self.thumbnail = thumbnail
+    }
+}
+
 public struct VideoPlaylistPage: Sendable {
     public var title: String
     public var videos: VideoPage

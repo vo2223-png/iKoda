@@ -409,6 +409,33 @@ enum VideoPages {
         return VideoPlaylistPage(title: title, videos: videos)
     }
 
+    /// The playlists on the account's Library page: its own and the ones it saved. Watch Later and
+    /// Liked videos are listed there too, and have rows of their own in Koda, so they're left out.
+    static func playlists(_ root: JSON) -> [VideoPlaylistSummary] {
+        var seen = Set<String>(["WL", "LL"])
+        var found: [VideoPlaylistSummary] = []
+        func add(_ playlist: VideoPlaylistSummary) {
+            if !playlist.title.isEmpty, seen.insert(playlist.id).inserted { found.append(playlist) }
+        }
+        for lockup in root.objects("lockupViewModel") where lockup["contentType"].string == "LOCKUP_CONTENT_TYPE_PLAYLIST" {
+            guard let id = lockup["contentId"].nonEmpty else { continue }
+            let badges = lockup["contentImage"].objects("thumbnailBadgeViewModel").compactMap { $0["text"].nonEmpty }
+            add(VideoPlaylistSummary(id: id, title: lockup["metadata"]["lockupMetadataViewModel"]["title"]["content"].string ?? "",
+                                     count: badges.first { $0.localizedCaseInsensitiveContains("video") },
+                                     thumbnail: bestSource(lockup["contentImage"])))
+        }
+        // The older rows, still sent for some accounts.
+        for key in ["gridPlaylistRenderer", "playlistRenderer"] {
+            for row in root.objects(key) {
+                guard let id = row["playlistId"].nonEmpty else { continue }
+                let counts = [row["videoCountText"].text, row["videoCountShortText"].text].filter { !$0.isEmpty }
+                add(VideoPlaylistSummary(id: id, title: row["title"].text, count: counts.first, thumbnail: bestSource(row["thumbnail"])
+                                         ?? row["thumbnail"].bestThumbnail))
+            }
+        }
+        return found
+    }
+
     /// The channels the account subscribes to, as YouTube's own sidebar lists them (A to Z), from
     /// the guide. Signed out there are none.
     static func subscriptions(_ root: JSON) -> [ChannelRef] {

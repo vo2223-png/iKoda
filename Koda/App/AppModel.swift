@@ -101,6 +101,8 @@ final class AppModel {
     /// nil until asked for, empty signed out.
     var subscribedChannels: [ChannelRef]?
     var channelsByUpload: [ChannelRef] = []
+    /// The playlists the active account made or saved on YouTube; nil until asked for, empty signed out.
+    var savedVideoPlaylists: [VideoPlaylistSummary]?
     /// The active profile's video feeds, kept while the app runs: switching modes or sidebar
     /// places shows them at once instead of asking YouTube again.
     @ObservationIgnored private var videoFeeds: [VideoFeedModel.Kind: VideoFeedModel] = [:]
@@ -337,9 +339,21 @@ final class AppModel {
         channelsByUpload = ChannelRef.byLatestUpload(channels, feed: feed)
     }
 
+    /// The account's own YouTube playlists (its Library page); none signed out. A failed ask keeps
+    /// what was shown, or nothing, so the screen can say it couldn't load.
+    func loadSavedVideoPlaylists() async {
+        let profile = roster.active
+        guard profile.isSignedIn, !profile.isExpired else { return savedVideoPlaylists = [] }
+        await accountWork?.value
+        let found = try? await music.savedPlaylists()
+        guard roster.activeID == profile.id, let found else { return }
+        savedVideoPlaylists = found
+    }
+
     /// Another profile's feeds, subscriptions and ratings aren't this one's.
     private func forgetVideoState() {
         videoFeeds = [:]
+        savedVideoPlaylists = nil
         subscribedChannels = nil
         channelsByUpload = []
         subscriptions = [:]

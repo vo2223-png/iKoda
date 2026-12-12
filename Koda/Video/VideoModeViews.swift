@@ -134,6 +134,9 @@ struct VideoLibraryView: View {
                             NavigationLink(value: Route.videoPlaylist(id: "LL", title: "Liked Videos")) {
                                 Label("Liked Videos", systemImage: "hand.thumbsup")
                             }
+                            NavigationLink(value: Route.savedVideoPlaylists) {
+                                Label("Playlists", systemImage: "list.bullet.rectangle")
+                            }
                             NavigationLink(value: Route.subscribedChannels) {
                                 Label("Channels", systemImage: "person.2")
                             }
