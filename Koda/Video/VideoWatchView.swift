@@ -126,7 +126,7 @@ struct VideoWatchView: View {
         let playerRadius = app.settings.roundsPlayerCorners ? app.settings.playerCornerRadius : 0
         return VStack(spacing: 0) {
             VideoPlayerView(playback: playback, video: shown, onBack: { dismiss() }, onMinimize: { dismiss() },
-                            topInset: atTop ? safeTop : 0, cornerRadii: RectangleCornerRadii(topLeading: atTop ? 0 : playerRadius, bottomLeading: playerRadius,
+                            topInset: atTop ? safeTop * 0.4 : 0, cornerRadii: RectangleCornerRadii(topLeading: atTop ? 0 : playerRadius, bottomLeading: playerRadius,
                                                               bottomTrailing: playerRadius, topTrailing: atTop ? 0 : playerRadius),
                             shadow: app.settings.playerShadow
                                 ? (app.settings.playerShadowStrength, CGFloat(app.settings.playerShadowDistance)) : nil)

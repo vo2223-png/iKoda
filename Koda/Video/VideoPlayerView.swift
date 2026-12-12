@@ -28,7 +28,8 @@ struct VideoPlayerView: View {
     var onBack: (() -> Void)?
     /// A swipe down the inline video: the page goes and the video carries on in the mini player.
     var onMinimize: (() -> Void)?
-    /// How far the picture reaches up under the status bar, which the controls stay clear of.
+    /// How far the controls sit down from the top of a picture that reaches under the (hidden) status
+    /// bar: enough to clear the screen's rounded corners, not the whole safe area.
     var topInset: CGFloat = 0
     /// The inline player's corners (Rounded Player). Clipped here, before the swipe's offset, so the
     /// picture that follows a finger down keeps its shape instead of being cut at its old frame.
