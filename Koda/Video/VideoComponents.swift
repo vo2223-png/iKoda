@@ -15,11 +15,19 @@ struct VideoThumbnail: View {
     var width: CGFloat = 400
     /// The bar showing how far it was watched; off inside the player, which has its own.
     var showsProgress = true
+    /// On the iPhone and iPad, in a feed that scrolls up and down: a drag sideways across the frame
+    /// flips through the video's frames, as the Mac's hover preview plays it.
+    var scrubs = false
     @Environment(\.displayScale) private var scale
     @Environment(\.colorScheme) private var colorScheme
     @Environment(Library.self) private var library
     @Environment(AppModel.self) private var app
     @State private var image: PlatformImage?
+    @State private var storyboard: VideoStoryboard?
+    @State private var storyboardAsked = false
+    /// How far across the frame the finger is while scrubbing, 0 to 1.
+    @State private var scrubFraction: Double?
+    @State private var frameWidth: CGFloat = 1
 
     /// Lists' thumbnails preview on hover; the player's and the mini players' (which hide the
     /// progress bar) are already the video.
@@ -42,7 +50,9 @@ struct VideoThumbnail: View {
             #if os(macOS)
             .overlay { if previews { HoverPreviewLayer(video: video) } }
             #endif
+            .overlay { scrubFrame }
             .overlay(alignment: .bottom) { progress }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { frameWidth = max($0, 1) }
             .clipShape(.rect(cornerRadius: cornerRadius, style: .continuous))
             // A hairline edge so a frame that matches the page (a dark scene on a dark page) still reads
             // as a card. Not inside the player, which has none.
@@ -62,6 +72,9 @@ struct VideoThumbnail: View {
                 }
             }
             .overlay(alignment: .bottomTrailing) { badge }
+            .sidewaysScrub(isEnabled: canScrub, began: { loadStoryboard() },
+                           moved: { scrubFraction = min(1, max(0, $0 / frameWidth)) },
+                           ended: { withAnimation(.easeOut(duration: 0.15)) { scrubFraction = nil } })
             .task(id: video.id) {
                 guard !video.id.hasPrefix("placeholder") else { return }
                 let pixels = Int((width * scale).rounded(.up))
@@ -84,6 +97,46 @@ struct VideoThumbnail: View {
             }
             .onDisappear { if previews { app.videoPreview.hover(video, isOver: false, music: app.music) } }
             .accessibilityHidden(true)
+    }
+
+    private var canScrub: Bool {
+        scrubs && !Platform.isMac && !video.isLive && (video.duration ?? 0) > 0 && !video.id.hasPrefix("placeholder")
+    }
+
+    /// The frame under the finger and its time. The thumbnail stays until the first frame has arrived.
+    @ViewBuilder
+    private var scrubFrame: some View {
+        if let fraction = scrubFraction, let duration = video.duration,
+           let frame = storyboard?.frame(at: fraction * duration, duration: duration) {
+            StoryboardFrame(frame: frame)
+                .overlay(alignment: .bottom) {
+                    VStack(spacing: 6) {
+                        Text(Duration.seconds(fraction * duration).formatted(duration >= 3600 ? .time(pattern: .hourMinuteSecond) : .time(pattern: .minuteSecond)))
+                            .font(.scaled(.caption).weight(.semibold).monospacedDigit())
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(.black.opacity(0.75), in: .capsule)
+                            .foregroundStyle(.white)
+                        GeometryReader { geometry in
+                            ZStack(alignment: .leading) {
+                                Rectangle().fill(.black.opacity(0.35))
+                                Rectangle().fill(.white).frame(width: geometry.size.width * fraction)
+                            }
+                        }
+                        .frame(height: 3)
+                    }
+                }
+                .transition(.opacity)
+                .accessibilityHidden(true)
+        }
+    }
+
+    /// The frames come with the video's stream, which the player asks for anyway and the resolver keeps;
+    /// asked once, on the first drag, and not again for a video that has none.
+    private func loadStoryboard() {
+        guard storyboard == nil, !storyboardAsked else { return }
+        storyboardAsked = true
+        Task { storyboard = (try? await app.music.videoStream(video.id))?.storyboard }
     }
 
     /// How far it was watched, along the foot of the frame, as YouTube draws it.
@@ -171,11 +224,13 @@ struct VideoCard: View {
     let video: Video
     var width: CGFloat = 400
     var showsChannel = true
+    /// Whether the frame flips through the video when dragged sideways (see `VideoThumbnail.scrubs`).
+    var scrubs = false
     @State private var hovering = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            VideoThumbnail(video: video, width: width)
+            VideoThumbnail(video: video, width: width, scrubs: scrubs)
                 .overlay(alignment: .topTrailing) {
                     // Save for later without opening it, under the pointer, as YouTube's cards offer.
                     if Platform.isMac, hovering {

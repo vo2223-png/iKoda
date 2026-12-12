@@ -89,7 +89,7 @@ struct ChannelView: View {
                         tabBar(page)
                         LazyVStack(alignment: .leading, spacing: 24) {
                             ForEach(page.videos.videos) { video in
-                                NavigationLink(value: Route.video(video)) { VideoCard(video: video, width: 420, showsChannel: false) }
+                                NavigationLink(value: Route.video(video)) { VideoCard(video: video, width: 420, showsChannel: false, scrubs: true) }
                                     .buttonStyle(.plain)
                                     .contextMenu { ShareLink(item: video.watchURL, subject: Text(video.title)) { Label("Share", systemImage: "square.and.arrow.up") } }
                             }

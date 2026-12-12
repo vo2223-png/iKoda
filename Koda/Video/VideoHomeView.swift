@@ -72,7 +72,7 @@ struct VideoHomeView: View {
             } else {
                 ForEach(model.kind == .home ? library.offerable(videos) : videos) { video in
                     NavigationLink(value: Route.video(video)) {
-                        VideoCard(video: video, width: 420)
+                        VideoCard(video: video, width: 420, scrubs: true)
                     }
                     .buttonStyle(.plain)
                     .contextMenu { VideoMenuItems(video: video, offersHiding: model.kind == .home) }
@@ -386,7 +386,7 @@ struct VideoSearchResultsView: View {
             } else {
                 ForEach(results.videos.videos) { video in
                     VStack(alignment: .leading, spacing: 8) {
-                        NavigationLink(value: Route.video(video)) { VideoCard(video: video, width: 420) }
+                        NavigationLink(value: Route.video(video)) { VideoCard(video: video, width: 420, scrubs: true) }
                             .buttonStyle(.plain)
                             .contextMenu { VideoMenuItems(video: video) }
                         DigestText(video: video)

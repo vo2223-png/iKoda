@@ -1513,7 +1513,7 @@ private struct TimelinePreview: View {
 
 /// One frame cut from a storyboard sheet. Sheets are kept as they load, so moving along the
 /// timeline reuses them (25 frames to a sheet).
-private struct StoryboardFrame: View {
+struct StoryboardFrame: View {
     let frame: VideoStoryboard.Frame
     @State private var image: CGImage?
 
