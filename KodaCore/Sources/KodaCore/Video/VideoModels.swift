@@ -50,6 +50,23 @@ public struct ChannelRef: Hashable, Codable, Sendable {
         self.avatar = avatar
     }
 
+    /// The channels under their first letter, A to Z, with `#` last for those that start with a
+    /// digit or a symbol. Other scripts are read as Latin letters, and accents don't matter: Ørsted
+    /// sits under O.
+    public static func alphabetical(_ channels: [ChannelRef]) -> [ChannelLetterGroup] {
+        func letter(_ name: String) -> String {
+            let latin = name.applyingTransform(.toLatin, reverse: false) ?? name
+            let folded = (latin.applyingTransform(StringTransform("Latin-ASCII"), reverse: false) ?? latin)
+                .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil).uppercased()
+            guard let first = folded.first, first.isASCII, first.isLetter else { return "#" }
+            return String(first)
+        }
+        let groups = Dictionary(grouping: channels) { letter($0.name) }
+        return groups.keys.sorted { $0 == "#" ? false : $1 == "#" ? true : $0 < $1 }.map { key in
+            ChannelLetterGroup(letter: key, channels: groups[key, default: []].sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending })
+        }
+    }
+
     /// Subscribed channels, those that posted most recently first: in the order they first appear
     /// in the subscriptions feed (newest uploads first), then the rest as given. YouTube's own list
     /// (the guide) is alphabetical, with no dates.
@@ -70,6 +87,13 @@ public struct ChannelRef: Hashable, Codable, Sendable {
             }
         }.map(\.channel)
     }
+}
+
+/// The channels that start with one letter (`ChannelRef.alphabetical`).
+public struct ChannelLetterGroup: Identifiable, Sendable {
+    public var letter: String
+    public var channels: [ChannelRef]
+    public var id: String { letter }
 }
 
 /// A channel as search lists it.

@@ -353,6 +353,107 @@ private struct SavedPlaylistCard: View {
     }
 }
 
+/// The subscribed channels A to Z under pinned letters, with an index down the edge: drag along it
+/// to jump, a tick for each letter and the letter large in the middle while the finger is down.
+private struct ChannelDirectory<Cell: View>: View {
+    let channels: [ChannelRef]
+    @ViewBuilder let cell: (ChannelRef) -> Cell
+    @State private var active: String?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let groups = ChannelRef.alphabetical(channels)
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 12, alignment: .top)], spacing: 20, pinnedViews: [.sectionHeaders]) {
+                    ForEach(groups) { group in
+                        Section {
+                            ForEach(group.channels, id: \.self) { cell($0) }
+                        } header: {
+                            Text(group.letter)
+                                .font(.scaled(.title3).weight(.bold))
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.vertical, 6)
+                                .background { Rectangle().fill(.bar).padding(.leading, -VideoMetrics.side).padding(.trailing, -(VideoMetrics.side + 14)) }
+                                .id(group.letter)
+                                .accessibilityAddTraits(.isHeader)
+                        }
+                    }
+                }
+                .padding(.leading, VideoMetrics.side)
+                .padding(.trailing, VideoMetrics.side + 14)
+                .padding(.bottom, 12)
+            }
+            .overlay(alignment: .trailing) {
+                if groups.count > 1 {
+                    LetterIndex(letters: groups.map(\.letter), active: $active) { letter in
+                        proxy.scrollTo(letter, anchor: .top)
+                    }
+                    .padding(.trailing, 2)
+                }
+            }
+        }
+        .overlay {
+            if let active {
+                Text(active)
+                    .font(.system(size: 56, weight: .bold, design: .rounded))
+                    .frame(width: 104, height: 104)
+                    .background(.regularMaterial, in: .rect(cornerRadius: 24, style: .continuous))
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.9)))
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
+        .animation(.snappy(duration: 0.15), value: active)
+        .sensoryFeedback(.selection, trigger: active)
+    }
+}
+
+/// The letters down the edge. A drag picks the letter under the finger; it is a shortcut, so
+/// VoiceOver skips it and uses the headers.
+private struct LetterIndex: View {
+    let letters: [String]
+    @Binding var active: String?
+    let jump: (String) -> Void
+    private let row: CGFloat = 16
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(letters, id: \.self) { letter in
+                Text(letter)
+                    .font(.caption2.weight(.semibold))
+                    .minimumScaleFactor(0.6)
+                    .frame(width: 20, height: row)
+            }
+        }
+        .foregroundStyle(.tint)
+        .contentShape(.rect)
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { drag in
+                    let index = min(max(Int(drag.location.y / row), 0), letters.count - 1)
+                    guard active != letters[index] else { return }
+                    active = letters[index]
+                    jump(letters[index])
+                }
+                .onEnded { _ in active = nil }
+        )
+        .accessibilityHidden(true)
+    }
+}
+
+/// A channel's picture, with a faint ring so dark ones keep their edge, that gives under the finger.
+private struct ChannelPress: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.93 : 1)
+            .opacity(configuration.isPressed ? 0.7 : 1)
+            .animation(.snappy(duration: 0.2), value: configuration.isPressed)
+    }
+}
+
 struct SubscribedChannelsView: View {
     @Environment(AppModel.self) private var app
 
@@ -368,14 +469,8 @@ struct SubscribedChannelsView: View {
                         .padding(.horizontal, VideoMetrics.side)
                     }
                 } else {
-                    ScrollView {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 12, alignment: .top)], spacing: 22) {
-                            ForEach(channels, id: \.id) { channel in cell(channel, avatar: 76) }
-                        }
-                        .padding(.horizontal, VideoMetrics.side)
-                        .padding(.vertical, 12)
-                    }
-                    .refreshable { await app.loadSubscribedChannels() }
+                    ChannelDirectory(channels: channels) { cell($0, avatar: 76) }
+                        .refreshable { await app.loadSubscribedChannels() }
                 }
             } else if app.subscribedChannels == nil {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -394,6 +489,7 @@ struct SubscribedChannelsView: View {
             NavigationLink(value: Route.channel(id: id, name: channel.name)) {
                 VStack(spacing: 8) {
                     ChannelAvatar(avatar: channel.avatar, size: size)
+                        .overlay { Circle().strokeBorder(.white.opacity(0.1)) }
                     Text(channel.name)
                         .font(.scaled(Platform.isMac ? .subheadline : .footnote).weight(.medium))
                         .lineLimit(2)
@@ -402,7 +498,7 @@ struct SubscribedChannelsView: View {
                 .frame(maxWidth: .infinity)
                 .contentShape(.rect)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(ChannelPress())
         }
     }
 }

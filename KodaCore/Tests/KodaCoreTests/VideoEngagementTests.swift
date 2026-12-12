@@ -230,3 +230,17 @@ import Testing
         #expect(VideoPages.playlists(JSON(["items": []])).isEmpty)
     }
 }
+
+@Suite struct ChannelAlphabetTests {
+    @Test func channelsSitUnderTheirFirstLetterIgnoringAccentsAndCase() {
+        let names = ["zeta", "Ørsted", "Émile", "apple", "Albanian Fairy Tales", "03Giacomo", "!!!", "Beta"]
+        let groups = ChannelRef.alphabetical(names.map { ChannelRef(id: $0, name: $0) })
+        #expect(groups.map(\.letter) == ["A", "B", "E", "O", "Z", "#"])
+        #expect(groups.first?.channels.map(\.name) == ["Albanian Fairy Tales", "apple"])
+        #expect(groups.last?.channels.map(\.name).sorted() == ["!!!", "03Giacomo"])
+    }
+
+    @Test func noChannelsMeansNoGroups() {
+        #expect(ChannelRef.alphabetical([]).isEmpty)
+    }
+}
