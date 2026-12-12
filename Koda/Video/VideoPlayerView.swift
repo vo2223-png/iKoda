@@ -99,6 +99,19 @@ struct VideoPlayerView: View {
         }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
         .clipShape(UnevenRoundedRectangle(cornerRadii: cornerRadii, style: .continuous))
+        // The inline iPhone player's edge, like the cards' but a little firmer. Against the top of
+        // the screen (Player at Top) its top and sides are the screen's own, so only the bottom
+        // corners and edge are drawn.
+        .overlay {
+            if !isFullScreen, !Platform.isMac {
+                UnevenRoundedRectangle(cornerRadii: cornerRadii, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(0.2), lineWidth: 1)
+                    .mask(alignment: .bottom) {
+                        Rectangle().frame(height: topInset > 0 ? max(cornerRadii.bottomLeading, cornerRadii.bottomTrailing) + 2 : nil)
+                    }
+                    .allowsHitTesting(false)
+            }
+        }
         // Cast by a plain shape behind the picture, never by the picture itself, and drawn once into
         // a picture of its own: as a layer shadow it would be rendered again for every video frame.
         // The picture reaches only as far below as the shadow falls (and not above or beside, where
