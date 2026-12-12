@@ -368,17 +368,13 @@ struct SubscribedChannelsView: View {
                         .padding(.horizontal, VideoMetrics.side)
                     }
                 } else {
-                    List(channels, id: \.id) { channel in
-                        if let id = channel.id {
-                            NavigationLink(value: Route.channel(id: id, name: channel.name)) {
-                                HStack(spacing: 12) {
-                                    ChannelAvatar(avatar: channel.avatar, size: 40)
-                                    Text(channel.name).font(.scaled(.body).weight(.medium))
-                                }
-                            }
+                    ScrollView {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 12, alignment: .top)], spacing: 22) {
+                            ForEach(channels, id: \.id) { channel in cell(channel, avatar: 76) }
                         }
+                        .padding(.horizontal, VideoMetrics.side)
+                        .padding(.vertical, 12)
                     }
-                    .listStyle(.plain)
                     .refreshable { await app.loadSubscribedChannels() }
                 }
             } else if app.subscribedChannels == nil {
@@ -393,13 +389,13 @@ struct SubscribedChannelsView: View {
     }
 
     @ViewBuilder
-    private func cell(_ channel: ChannelRef) -> some View {
+    private func cell(_ channel: ChannelRef, avatar size: CGFloat = 96) -> some View {
         if let id = channel.id {
             NavigationLink(value: Route.channel(id: id, name: channel.name)) {
                 VStack(spacing: 8) {
-                    ChannelAvatar(avatar: channel.avatar, size: 96)
+                    ChannelAvatar(avatar: channel.avatar, size: size)
                     Text(channel.name)
-                        .font(.scaled(.subheadline).weight(.medium))
+                        .font(.scaled(Platform.isMac ? .subheadline : .footnote).weight(.medium))
                         .lineLimit(2)
                         .multilineTextAlignment(.center)
                 }
