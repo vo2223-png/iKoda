@@ -18,6 +18,9 @@ struct VideoThumbnail: View {
     /// On the iPhone and iPad, in a feed that scrolls up and down: a drag sideways across the frame
     /// flips through the video's frames, as the Mac's hover preview plays it.
     var scrubs = false
+    /// A small badge in the corner when the video has saved moments or a summary: where you're choosing
+    /// what to open (Watch Later, Liked Videos, History), not in every feed.
+    var showsMark = false
     @Environment(\.displayScale) private var scale
     @Environment(\.colorScheme) private var colorScheme
     @Environment(Library.self) private var library
@@ -72,6 +75,7 @@ struct VideoThumbnail: View {
                 }
             }
             .overlay(alignment: .bottomTrailing) { badge }
+            .overlay(alignment: .topLeading) { mark }
             .sidewaysScrub(isEnabled: canScrub, began: { loadStoryboard() },
                            moved: { scrubFraction = min(1, max(0, $0 / frameWidth)) },
                            ended: { withAnimation(.easeOut(duration: 0.15)) { scrubFraction = nil } })
@@ -97,6 +101,26 @@ struct VideoThumbnail: View {
             }
             .onDisappear { if previews { app.videoPreview.hover(video, isOver: false, music: app.music) } }
             .accessibilityHidden(true)
+    }
+
+    /// One badge at most, the one that is the listener's own first: kept moments, then a summary.
+    @ViewBuilder
+    private var mark: some View {
+        if showsMark, let symbol = markSymbol {
+            Image(systemName: symbol)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 26, height: 26)
+                .background(.black.opacity(0.62), in: .circle)
+                .padding(7)
+                .accessibilityHidden(true)
+        }
+    }
+
+    private var markSymbol: String? {
+        if library.savedMoments.contains(where: { $0.video.id == video.id }) { return "bookmark.fill" }
+        if let digest = app.digests.digests[video.id], !digest.summary.isEmpty { return "sparkles" }
+        return nil
     }
 
     private var canScrub: Bool {
@@ -226,11 +250,12 @@ struct VideoCard: View {
     var showsChannel = true
     /// Whether the frame flips through the video when dragged sideways (see `VideoThumbnail.scrubs`).
     var scrubs = false
+    var showsMark = false
     @State private var hovering = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            VideoThumbnail(video: video, width: width, scrubs: scrubs)
+            VideoThumbnail(video: video, width: width, scrubs: scrubs, showsMark: showsMark)
                 .overlay(alignment: .topTrailing) {
                     // Save for later without opening it, under the pointer, as YouTube's cards offer.
                     if Platform.isMac, hovering {
@@ -269,10 +294,11 @@ struct VideoCard: View {
 struct VideoRow: View {
     let video: Video
     var thumbnailWidth: CGFloat = 156
+    var showsMark = false
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            VideoThumbnail(video: video, cornerRadius: 9, width: thumbnailWidth)
+            VideoThumbnail(video: video, cornerRadius: 9, width: thumbnailWidth, showsMark: showsMark)
                 .frame(width: thumbnailWidth)
             VStack(alignment: .leading, spacing: 3) {
                 Text(video.title)

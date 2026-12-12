@@ -210,11 +210,11 @@ struct VideoPlaylistView: View {
                     .padding(.top, 6)
             }
             if Platform.isMac {
-                VideoCardGrid(videos: section.videos, summarize: digests ? { confirming = [$0] } : nil)
+                VideoCardGrid(videos: section.videos, summarize: digests ? { confirming = [$0] } : nil, showsMarks: true)
             } else {
                 ForEach(section.videos) { video in
                     VStack(alignment: .leading, spacing: 8) {
-                        NavigationLink(value: Route.video(video)) { VideoRow(video: video) }
+                        NavigationLink(value: Route.video(video)) { VideoRow(video: video, showsMark: true) }
                             .buttonStyle(.plain)
                             .contextMenu {
                                 VideoMenuItems(video: video)

@@ -181,6 +181,8 @@ struct VideoCardGrid: View {
     var showsSummaries = false
     /// Offers Not Interested in a card's menu (the Home feed).
     var offersHiding = false
+    /// A corner badge on cards with saved moments or a summary (see `VideoThumbnail.showsMark`).
+    var showsMarks = false
     @Environment(AppModel.self) private var app
     @State private var width: CGFloat = 0
 
@@ -201,7 +203,7 @@ struct VideoCardGrid: View {
             ForEach(videos) { video in
                 VStack(alignment: .leading, spacing: 8) {
                     NavigationLink(value: Route.video(video)) {
-                        VideoCard(video: video, width: cardWidth, showsChannel: showsChannel)
+                        VideoCard(video: video, width: cardWidth, showsChannel: showsChannel, showsMark: showsMarks)
                     }
                     .buttonStyle(.plain)
                     .contextMenu {

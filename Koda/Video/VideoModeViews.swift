@@ -119,7 +119,7 @@ struct VideoLibraryView: View {
                                     .padding(.horizontal, VideoMetrics.side)
                             }
                             VideoCardGrid(videos: section.videos, remove: { library.removeWatched($0.id) },
-                                          summarize: { confirming = [$0] })
+                                          summarize: { confirming = [$0] }, showsMarks: true)
                         }
                     }
                 }
@@ -170,7 +170,7 @@ struct VideoLibraryView: View {
                                 NavigationLink(value: Route.video(video)) {
                                     VStack(alignment: .leading, spacing: 8) {
                                         // Its own height, or the list squeezes the picture beside a summary.
-                                        VideoRow(video: video).fixedSize(horizontal: false, vertical: true)
+                                        VideoRow(video: video, showsMark: true).fixedSize(horizontal: false, vertical: true)
                                         DigestText(video: video)
                                     }
                                 }
