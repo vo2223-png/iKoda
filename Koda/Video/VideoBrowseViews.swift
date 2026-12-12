@@ -273,22 +273,18 @@ struct SavedVideoPlaylistsView: View {
     var body: some View {
         Group {
             if let playlists = app.savedVideoPlaylists, !playlists.isEmpty {
-                List(playlists) { playlist in
-                    NavigationLink(value: Route.videoPlaylist(id: playlist.id, title: playlist.title)) {
-                        HStack(spacing: 12) {
-                            AsyncImage(url: playlist.thumbnail?.url) { $0.resizable().aspectRatio(16 / 9, contentMode: .fill) } placeholder: { Rectangle().fill(.quaternary) }
-                                .frame(width: 96, height: 54)
-                                .clipShape(.rect(cornerRadius: 8, style: .continuous))
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(playlist.title).font(.scaled(.body).weight(.medium)).lineLimit(2)
-                                if let count = playlist.count {
-                                    Text(count).font(.scaled(.subheadline)).foregroundStyle(.secondary)
-                                }
+                ScrollView {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 160), spacing: 16, alignment: .top)], spacing: 22) {
+                        ForEach(playlists) { playlist in
+                            NavigationLink(value: Route.videoPlaylist(id: playlist.id, title: playlist.title)) {
+                                SavedPlaylistCard(playlist: playlist)
                             }
+                            .buttonStyle(.plain)
                         }
                     }
+                    .padding(.horizontal, VideoMetrics.side)
+                    .padding(.vertical, 12)
                 }
-                .listStyle(.plain)
                 .refreshable { await app.loadSavedVideoPlaylists() }
             } else if app.savedVideoPlaylists == nil, !failed {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -305,6 +301,55 @@ struct SavedVideoPlaylistsView: View {
             await app.loadSavedVideoPlaylists()
             failed = app.savedVideoPlaylists == nil
         }
+    }
+}
+
+/// A playlist as a card: its first video's frame stacked over two cards behind it, the way a
+/// playlist is drawn on YouTube, with how many videos it holds.
+private struct SavedPlaylistCard: View {
+    let playlist: VideoPlaylistSummary
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ZStack(alignment: .bottomTrailing) {
+                stack
+                if let count = playlist.count {
+                    Label(count, systemImage: "play.square.stack")
+                        .font(.scaled(.caption).weight(.semibold))
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(.ultraThinMaterial, in: .capsule)
+                        .padding(8)
+                }
+            }
+            Text(playlist.title)
+                .font(.scaled(.subheadline).weight(.semibold))
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var stack: some View {
+        AsyncImage(url: playlist.thumbnail?.url) { image in
+            image.resizable().aspectRatio(16 / 9, contentMode: .fill)
+        } placeholder: {
+            Rectangle().fill(.quaternary)
+                .overlay { Image(systemName: "list.bullet.rectangle").font(.title2).foregroundStyle(.tertiary) }
+        }
+        .aspectRatio(16 / 9, contentMode: .fit)
+        .clipShape(.rect(cornerRadius: 12, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.white.opacity(0.08)) }
+        // Two cards behind, as tall as the frame and narrower, lifted so their tops show.
+        .background {
+            ZStack {
+                RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.white.opacity(0.07))
+                    .padding(.horizontal, 24).offset(y: -12)
+                RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.white.opacity(0.14))
+                    .padding(.horizontal, 12).offset(y: -6)
+            }
+        }
+        .padding(.top, 12)
     }
 }
 
