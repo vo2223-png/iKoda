@@ -370,11 +370,15 @@ private struct ChannelDirectory<Cell: View>: View {
                         Section {
                             ForEach(group.channels, id: \.self) { cell($0) }
                         } header: {
+                            // A small glass pill that floats over the avatars while its group scrolls.
                             Text(group.letter)
-                                .font(.scaled(.title3).weight(.bold))
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .font(.scaled(.subheadline).weight(.bold))
+                                .frame(minWidth: 18)
+                                .padding(.horizontal, 12)
                                 .padding(.vertical, 6)
-                                .background { Rectangle().fill(.bar).padding(.leading, -VideoMetrics.side).padding(.trailing, -(VideoMetrics.side + 14)) }
+                                .glassEffect(.regular, in: .capsule)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.vertical, 4)
                                 .id(group.letter)
                                 .accessibilityAddTraits(.isHeader)
                         }
