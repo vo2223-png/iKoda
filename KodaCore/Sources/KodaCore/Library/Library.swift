@@ -208,6 +208,38 @@ public final class Library {
         save()
     }
 
+    // MARK: Hidden videos
+
+    public func isHidden(_ video: Video) -> Bool { notInterested.hides(video) }
+    public func isHidden(channel: ChannelRef) -> Bool { notInterested.hides(channel) }
+
+    /// Videos that may be suggested: without the ones, or the channels, the viewer asked to stop seeing.
+    public func offerable(_ videos: [Video]) -> [Video] {
+        notInterested.videos.isEmpty && notInterested.channels.isEmpty ? videos : videos.filter { !notInterested.hides($0) }
+    }
+
+    public func hide(_ video: Video) {
+        guard !notInterested.videos.contains(where: { $0.id == video.id }) else { return }
+        notInterested.videos.insert(video, at: 0)
+        save()
+    }
+
+    public func hide(channel: ChannelRef) {
+        guard !notInterested.hides(channel) else { return }
+        notInterested.channels.insert(channel, at: 0)
+        save()
+    }
+
+    public func unhide(_ video: Video) {
+        notInterested.videos.removeAll { $0.id == video.id }
+        save()
+    }
+
+    public func unhide(channel: ChannelRef) {
+        notInterested.channels.removeAll { NotInterested.same($0, channel) }
+        save()
+    }
+
     // MARK: Videos
 
     public func recordWatch(_ video: Video) {
@@ -871,10 +903,13 @@ public struct NotInterested: Codable, Hashable, Sendable {
     /// Newest first.
     public var songs: [Song] = []
     public var artists: [ArtistRef] = []
+    /// Kept out of the video Home feed and Up Next.
+    public var videos: [Video] = []
+    public var channels: [ChannelRef] = []
 
     public init() {}
 
-    public var isEmpty: Bool { songs.isEmpty && artists.isEmpty }
+    public var isEmpty: Bool { songs.isEmpty && artists.isEmpty && videos.isEmpty && channels.isEmpty }
 
     public func hides(_ song: Song) -> Bool {
         if songs.contains(where: { $0.id == song.id }) { return true }
@@ -888,6 +923,23 @@ public struct NotInterested: Codable, Hashable, Sendable {
         artists.contains { Self.same($0, artist) }
     }
 
+    /// A video is hidden on its own or with its channel.
+    public func hides(_ video: Video) -> Bool {
+        if videos.contains(where: { $0.id == video.id }) { return true }
+        guard !channels.isEmpty, let channel = video.channel else { return false }
+        return hides(channel)
+    }
+
+    public func hides(_ channel: ChannelRef) -> Bool {
+        channels.contains { Self.same($0, channel) }
+    }
+
+    /// The same channel: by id when both have one, otherwise by name.
+    static func same(_ a: ChannelRef, _ b: ChannelRef) -> Bool {
+        if let x = a.id, let y = b.id { return x == y }
+        return a.name.compare(b.name, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
+    }
+
     /// The same artist: by channel id when both have one, otherwise by name.
     static func same(_ a: ArtistRef, _ b: ArtistRef) -> Bool {
         if let x = a.id, let y = b.id { return x == y }
@@ -898,6 +950,8 @@ public struct NotInterested: Codable, Hashable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         songs = try c.decodeIfPresent([Song].self, forKey: .songs) ?? []
         artists = try c.decodeIfPresent([ArtistRef].self, forKey: .artists) ?? []
+        videos = try c.decodeIfPresent([Video].self, forKey: .videos) ?? []
+        channels = try c.decodeIfPresent([ChannelRef].self, forKey: .channels) ?? []
     }
 }
 

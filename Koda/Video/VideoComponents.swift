@@ -220,7 +220,10 @@ struct VideoRow: View {
 /// saving it, sharing it and going to its channel.
 struct VideoMenuItems: View {
     let video: Video
+    /// Offered where videos are suggested (Home, Up Next): Not Interested, for the video or its channel.
+    var offersHiding = false
     @Environment(AppModel.self) private var app
+    @Environment(Library.self) private var library
 
     @Environment(\.openURL) private var openURL
 
@@ -248,6 +251,17 @@ struct VideoMenuItems: View {
         Button("Open on YouTube", systemImage: "safari") { openURL(video.watchURL) }
         if let channel = video.channel, let id = channel.id {
             Button("Go to Channel", systemImage: "person.crop.square") { app.open(.channel(id: id, name: channel.name)) }
+        }
+        if offersHiding, !video.id.hasPrefix("placeholder") {
+            Divider()
+            if let channel = video.channel {
+                Menu("Not Interested", systemImage: "hand.thumbsdown") {
+                    Button("This Video", systemImage: "play.rectangle") { withAnimation(.smooth) { library.hide(video) } }
+                    Button("Videos from \(channel.name)", systemImage: "person.crop.circle.badge.minus") { withAnimation(.smooth) { library.hide(channel: channel) } }
+                }
+            } else {
+                Button("Not Interested", systemImage: "hand.thumbsdown") { withAnimation(.smooth) { library.hide(video) } }
+            }
         }
     }
 }

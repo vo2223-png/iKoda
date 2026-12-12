@@ -70,12 +70,12 @@ struct VideoHomeView: View {
                                        description: Text(model.kind == .subscriptions ? "Videos from channels you subscribe to appear here." : "Search for something to watch."))
                     .frame(maxWidth: .infinity, minHeight: 360)
             } else {
-                ForEach(videos) { video in
+                ForEach(model.kind == .home ? library.offerable(videos) : videos) { video in
                     NavigationLink(value: Route.video(video)) {
                         VideoCard(video: video, width: 420)
                     }
                     .buttonStyle(.plain)
-                    .contextMenu { VideoMenuItems(video: video) }
+                    .contextMenu { VideoMenuItems(video: video, offersHiding: model.kind == .home) }
                     .padding(.horizontal, VideoMetrics.side)
                 }
                 if model.canLoadMore {
@@ -153,13 +153,13 @@ struct VideoGrid: View {
                                        description: Text(model.kind == .subscriptions ? "Videos from channels you subscribe to appear here." : "Search YouTube from the toolbar."))
                     .frame(maxWidth: .infinity, minHeight: 320)
             } else {
-                let shown = videos.filter { filter.includes($0, library: library) }
+                let shown = (model.kind == .home ? library.offerable(videos) : videos).filter { filter.includes($0, library: library) }
                 if shown.isEmpty, !model.canLoadMore {
                     ContentUnavailableView("No \(filter.title) Videos", systemImage: "line.3.horizontal.decrease.circle",
                                            description: Text("Nothing in this feed matches. Choose All to see everything."))
                         .frame(maxWidth: .infinity, minHeight: 320)
                 }
-                VideoCardGrid(videos: shown)
+                VideoCardGrid(videos: shown, offersHiding: model.kind == .home)
                     .animation(.smooth, value: filter)
                 if model.canLoadMore {
                     LoadMoreTrigger { await model.loadMore(music: app.music, library: library) }
@@ -179,6 +179,8 @@ struct VideoCardGrid: View {
     var summarize: ((Video) -> Void)?
     /// Under each card, its summary where it has one (search results).
     var showsSummaries = false
+    /// Offers Not Interested in a card's menu (the Home feed).
+    var offersHiding = false
     @Environment(AppModel.self) private var app
     @State private var width: CGFloat = 0
 
@@ -203,7 +205,7 @@ struct VideoCardGrid: View {
                     }
                     .buttonStyle(.plain)
                     .contextMenu {
-                        VideoMenuItems(video: video)
+                        VideoMenuItems(video: video, offersHiding: offersHiding)
                         if let summarize, case .available = app.digests.status(video) {
                             Button("Summarize", systemImage: "sparkles") { summarize(video) }
                         }

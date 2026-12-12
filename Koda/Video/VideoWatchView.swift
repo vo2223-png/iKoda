@@ -104,7 +104,7 @@ struct VideoWatchView: View {
             if let page = watch.state.value {
                 playback.update(page.video.merged(over: video))
                 playback.setChapters(page.chapters, for: video.id)
-                playback.setUpNext(page.next, after: video.id)
+                playback.setUpNext(page.next.flatMap { app.library.isHidden($0) ? nil : $0 }, after: video.id)
                 comments = page.commentsToken.map(CommentsModel.init(token:))
             }
         }
@@ -463,12 +463,12 @@ struct VideoWatchView: View {
             VStack(alignment: .leading, spacing: 14) {
                 upNextHeader
                 LazyVStack(alignment: .leading, spacing: 14) {
-                    ForEach(page.related.videos) { related in
+                    ForEach(app.library.offerable(page.related.videos)) { related in
                         NavigationLink(value: Route.video(related)) {
                             VideoRow(video: related, thumbnailWidth: Platform.isMac ? 168 : 156)
                         }
                         .buttonStyle(.plain)
-                        .contextMenu { VideoMenuItems(video: related) }
+                        .contextMenu { VideoMenuItems(video: related, offersHiding: true) }
                     }
                     if page.related.continuation != nil {
                         LoadMoreTrigger { await watch.loadMore(music: app.music) }

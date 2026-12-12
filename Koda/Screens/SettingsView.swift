@@ -434,7 +434,7 @@ struct PrivacySettingsView: View {
                 NavigationLink {
                     SuggestLessView()
                 } label: {
-                    LabeledContent("Suggest Less", value: library.notInterested.isEmpty ? "" : "\(library.notInterested.songs.count + library.notInterested.artists.count)")
+                    LabeledContent("Suggest Less", value: library.notInterested.isEmpty ? "" : "\(library.notInterested.songs.count + library.notInterested.artists.count + library.notInterested.videos.count + library.notInterested.channels.count)")
                 }
             }
             Section {
