@@ -21,6 +21,8 @@ struct VideoThumbnail: View {
     /// A small badge in the corner when the video has saved moments or a summary: where you're choosing
     /// what to open (Watch Later, Liked Videos, History), not in every feed.
     var showsMark = false
+    /// Uploaded since the feed was last left (Subscriptions): a small "New" badge in the corner.
+    var isNew = false
     @Environment(\.displayScale) private var scale
     @Environment(\.colorScheme) private var colorScheme
     @Environment(Library.self) private var library
@@ -78,6 +80,7 @@ struct VideoThumbnail: View {
             }
             .overlay(alignment: .bottomTrailing) { badge }
             .overlay(alignment: .topLeading) { mark }
+            .overlay(alignment: .topLeading) { newDot }
             .overlay(alignment: .bottom) { playFromChip }
             .sidewaysScrub(isEnabled: canScrub,
                            began: { playFrom = nil; loadStoryboard() },
@@ -124,6 +127,23 @@ struct VideoThumbnail: View {
                 .background(.black.opacity(0.62), in: .circle)
                 .padding(7)
                 .accessibilityHidden(true)
+        }
+    }
+
+    @ViewBuilder
+    private var newDot: some View {
+        if isNew {
+            // Dark like the duration badge opposite, so it reads on any picture and any accent colour.
+            HStack(spacing: 5) {
+                Circle().fill(Color.accentColor).frame(width: 7, height: 7)
+                Text("New").font(.system(size: 11, weight: .semibold))
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 8)
+            .frame(height: 22)
+            .background(.black.opacity(0.62), in: .capsule)
+            .padding(8)
+            .accessibilityHidden(true)
         }
     }
 
@@ -293,11 +313,12 @@ struct VideoCard: View {
     /// Whether the frame flips through the video when dragged sideways (see `VideoThumbnail.scrubs`).
     var scrubs = false
     var showsMark = false
+    var isNew = false
     @State private var hovering = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            VideoThumbnail(video: video, width: width, scrubs: scrubs, showsMark: showsMark)
+            VideoThumbnail(video: video, width: width, scrubs: scrubs, showsMark: showsMark, isNew: isNew)
                 .zoomSource(.video(video), shape: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay(alignment: .topTrailing) {
                     // Save for later without opening it, under the pointer, as YouTube's cards offer.
@@ -329,7 +350,7 @@ struct VideoCard: View {
         .contentShape(.rect)
         .onHover { over in withAnimation(.easeOut(duration: 0.15)) { hovering = over } }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(video.title), \(video.byline)")
+        .accessibilityLabel(isNew ? "New, \(video.title), \(video.byline)" : "\(video.title), \(video.byline)")
     }
 }
 

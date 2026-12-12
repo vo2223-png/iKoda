@@ -10,9 +10,39 @@ struct VideoHomeView: View {
     @Environment(AppModel.self) private var app
     @Environment(Library.self) private var library
     @State private var filter: VideoFeedFilter = .all
+    /// What the Subscriptions feed held when last left, read once per visit: the dots are the
+    /// videos not in it. Leaving the feed (another tab, the app) moves it forward.
+    @State private var seenBaseline: [String]?
+    @State private var tracksBaseline = false
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
-        if Platform.isMac { macBody } else { phoneBody }
+        Group {
+            if Platform.isMac { macBody } else { phoneBody }
+        }
+        .onAppear {
+            guard feed.kind == .subscriptions, !tracksBaseline else { return }
+            tracksBaseline = true
+            seenBaseline = library.subscriptionsSeen
+        }
+        .onChange(of: scenePhase) { _, phase in if phase != .active { markSeen() } }
+        .onChange(of: app.selectedTab) { _, tab in if tab != .subscriptions { markSeen() } }
+    }
+
+    private var loadedIDs: [String] {
+        if case .loaded(let videos) = feed.state { videos.map(\.id) } else { [] }
+    }
+
+    /// Videos the feed shows that were not there when it was last left (Subscriptions only).
+    private var newIDs: Set<String> {
+        feed.kind == .subscriptions ? Library.newVideoIDs(in: loadedIDs, since: seenBaseline) : []
+    }
+
+    /// Leaving the feed: what it holds is seen, so the dots are gone the next time.
+    private func markSeen() {
+        guard feed.kind == .subscriptions, tracksBaseline, !loadedIDs.isEmpty else { return }
+        library.markSubscriptionsSeen(loadedIDs)
+        seenBaseline = library.subscriptionsSeen
     }
 
     private var signedIn: Bool { app.roster.active.isSignedIn && !app.roster.active.isExpired }
@@ -72,7 +102,7 @@ struct VideoHomeView: View {
             } else {
                 ForEach(model.kind == .home ? library.offerable(videos) : videos) { video in
                     NavigationLink(value: Route.video(video)) {
-                        VideoCard(video: video, width: 420, scrubs: true)
+                        VideoCard(video: video, width: 420, scrubs: true, isNew: newIDs.contains(video.id))
                     }
                     .buttonStyle(.plain)
                     .contextMenu { VideoMenuItems(video: video, offersHiding: model.kind == .home) }
@@ -114,7 +144,7 @@ struct VideoHomeView: View {
             if feed.kind == .home, filter == .all, !continueWatching.isEmpty {
                 ContinueWatchingShelf(videos: continueWatching)
             }
-            VideoGrid(model: feed, filter: filter) { await load(feed) }
+            VideoGrid(model: feed, filter: filter, newIDs: newIDs) { await load(feed) }
         }
         .navigationTitle(feed.kind == .subscriptions ? "Subscriptions" : "Videos")
         .task { if feed.needsLoad { await load(feed) } }
@@ -130,6 +160,7 @@ struct VideoHomeView: View {
 struct VideoGrid: View {
     let model: VideoFeedModel
     var filter: VideoFeedFilter = .all
+    var newIDs: Set<String> = []
     let retry: () async -> Void
     @Environment(AppModel.self) private var app
     @Environment(Library.self) private var library
@@ -159,7 +190,7 @@ struct VideoGrid: View {
                                            description: Text("Nothing in this feed matches. Choose All to see everything."))
                         .frame(maxWidth: .infinity, minHeight: 320)
                 }
-                VideoCardGrid(videos: shown, offersHiding: model.kind == .home)
+                VideoCardGrid(videos: shown, offersHiding: model.kind == .home, newIDs: newIDs)
                     .animation(.smooth, value: filter)
                 if model.canLoadMore {
                     LoadMoreTrigger { await model.loadMore(music: app.music, library: library) }
@@ -183,6 +214,8 @@ struct VideoCardGrid: View {
     var offersHiding = false
     /// A corner badge on cards with saved moments or a summary (see `VideoThumbnail.showsMark`).
     var showsMarks = false
+    /// Videos to mark as new (Subscriptions).
+    var newIDs: Set<String> = []
     @Environment(AppModel.self) private var app
     @State private var width: CGFloat = 0
 
@@ -203,7 +236,7 @@ struct VideoCardGrid: View {
             ForEach(videos) { video in
                 VStack(alignment: .leading, spacing: 8) {
                     NavigationLink(value: Route.video(video)) {
-                        VideoCard(video: video, width: cardWidth, showsChannel: showsChannel, showsMark: showsMarks)
+                        VideoCard(video: video, width: cardWidth, showsChannel: showsChannel, showsMark: showsMarks, isNew: newIDs.contains(video.id))
                     }
                     .buttonStyle(.plain)
                     .contextMenu {

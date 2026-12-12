@@ -39,6 +39,8 @@ public final class Library {
     public private(set) var videoProgress: [String: VideoProgress] = [:]
     /// Passages of videos the listener kept, newest first.
     public private(set) var savedMoments: [SavedMoment] = []
+    /// The videos the Subscriptions feed held when it was last left, newest first; nil until it has been.
+    public private(set) var subscriptionsSeen: [String]?
     /// What the listener pinned to the top of Library, in the order pinned.
     public private(set) var pins: [Pin] = []
     /// When each saved album and playlist arrived here, keyed `album:<id>` and `playlist:<id>`,
@@ -267,6 +269,28 @@ public final class Library {
         videoProgress[videoId] = progress
         save()
     }
+
+    // MARK: New in Subscriptions
+
+    /// What a feed counts as new: the videos it holds that it didn't when last left. Nothing is new
+    /// before the first time it was left, or the whole feed would be.
+    public nonisolated static func newVideoIDs(in ids: [String], since seen: [String]?) -> Set<String> {
+        guard let seen else { return [] }
+        let known = Set(seen)
+        return Set(ids.filter { !known.contains($0) })
+    }
+
+    /// The feed was left holding these: they are not new next time. Older ones are kept (a video that
+    /// slips off the end and back is not new), up to a few hundred.
+    public func markSubscriptionsSeen(_ ids: [String]) {
+        var kept = Set<String>()
+        let merged = (ids + (subscriptionsSeen ?? [])).filter { kept.insert($0).inserted }.prefix(Self.subscriptionsSeenLimit)
+        guard subscriptionsSeen != Array(merged) else { return }
+        subscriptionsSeen = Array(merged)
+        save()
+    }
+
+    static let subscriptionsSeenLimit = 600
 
     // MARK: Saved moments
 
@@ -643,6 +667,7 @@ public final class Library {
         var pins: [Pin] = []
         var savedDates: [String: Date] = [:]
         var savedMoments: [SavedMoment] = []
+        var subscriptionsSeen: [String]?
 
         init() {}
 
@@ -668,6 +693,7 @@ public final class Library {
             pins = (try? c.decodeIfPresent([Lossy<Pin>].self, forKey: .pins))?.compactMap(\.value) ?? []
             savedDates = try c.decodeIfPresent([String: Date].self, forKey: .savedDates) ?? [:]
             savedMoments = try c.decodeIfPresent([SavedMoment].self, forKey: .savedMoments) ?? []
+            subscriptionsSeen = try c.decodeIfPresent([String].self, forKey: .subscriptionsSeen)
         }
     }
 
@@ -701,6 +727,7 @@ public final class Library {
         pins = snapshot.pins
         savedDates = snapshot.savedDates
         savedMoments = snapshot.savedMoments
+        subscriptionsSeen = snapshot.subscriptionsSeen
     }
 
     /// Write the library a moment later, off the main thread, and only its newest state: with
@@ -777,6 +804,7 @@ public final class Library {
         snapshot.androidPlaysImportedThrough = androidPlaysImportedThrough
         snapshot.pins = pins
         snapshot.savedMoments = savedMoments
+        snapshot.subscriptionsSeen = subscriptionsSeen
         snapshot.savedDates = savedDates
         return snapshot
     }
