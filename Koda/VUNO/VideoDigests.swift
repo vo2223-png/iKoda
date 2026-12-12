@@ -32,7 +32,7 @@ final class VideoDigests {
 
     var isRunning: Bool { progress != nil }
 
-    /// What is kept in this profile, read again from disk (it is cleared with the history).
+    /// What is kept in this profile, read again from disk (kept for good, even when the history is cleared).
     func load(_ directory: URL?) async {
         self.directory = directory
         guard let directory, !isRunning else { return }

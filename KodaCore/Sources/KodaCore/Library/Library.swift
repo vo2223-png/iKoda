@@ -143,9 +143,9 @@ public final class Library {
         watched = []
         videoProgress = [:]
         if let directory {
+            // The transcripts are what was watched, so they go. What the AI wrote (summaries, chapter
+            // lines, comment insights) is kept: it is slow or costs money to make again.
             TranscriptIndex.clear(in: directory)
-            VideoDigestStore.clear(in: directory)
-            ChapterSummaryStore.clear(in: directory)
         }
         save()
         saveHistory()

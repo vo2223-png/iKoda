@@ -2,7 +2,8 @@ import KodaCore
 import SwiftUI
 
 /// What the commenters under a video say, written on request by the provider chosen for Ask This
-/// Video. Asked only by a tap: with a cloud provider the comments leave the device.
+/// Video. Asked only by a tap: with a cloud provider the comments leave the device. What it wrote is
+/// kept for good in the profile (`CommentInsightStore`), so the video shows it again next time.
 @Observable
 final class CommentInsightsModel {
     enum State: Equatable {
@@ -14,6 +15,21 @@ final class CommentInsightsModel {
 
     private(set) var state: State = .idle
     @ObservationIgnored private var work: Task<Void, Never>?
+    @ObservationIgnored private let videoId: String
+    @ObservationIgnored private let directory: URL?
+
+    init(videoId: String, directory: URL?) {
+        self.videoId = videoId
+        self.directory = directory
+    }
+
+    /// What was written the last time this video was read, if anything and nothing is under way.
+    func restore() async {
+        guard case .idle = state, let directory else { return }
+        let id = videoId
+        let saved = await Task.detached(priority: .userInitiated) { CommentInsightStore.load(id, in: directory) }.value
+        if case .idle = state, let saved { state = .done(saved) }
+    }
 
     func read(_ comments: [VideoComment], reader makeReader: () throws -> any ReadingModel) {
         let reader: any ReadingModel
@@ -35,6 +51,10 @@ final class CommentInsightsModel {
                 }
                 guard !Task.isCancelled else { return }
                 state = text.flatMap { $0.isEmpty ? nil : $0 }.map { .done($0) } ?? .failed("No insights came back. Try again.")
+                if case .done(let written) = state, let directory {
+                    let id = videoId
+                    await Task.detached { CommentInsightStore.save(written, for: id, in: directory) }.value
+                }
             } catch is CancellationError {
                 state = .idle
             } catch {
@@ -75,6 +95,7 @@ struct CommentInsightsCard: View {
             }
         }
         .animation(.smooth, value: model.state)
+        .task { await model.restore() }
         .onDisappear { model.stop() }
     }
 

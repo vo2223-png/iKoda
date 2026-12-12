@@ -105,7 +105,7 @@ struct VideoWatchView: View {
                 playback.update(page.video.merged(over: video))
                 playback.setChapters(page.chapters, for: video.id)
                 playback.setUpNext(page.next.flatMap { app.library.isHidden($0) ? nil : $0 }, after: video.id)
-                comments = page.commentsToken.map(CommentsModel.init(token:))
+                comments = page.commentsToken.map { CommentsModel(token: $0, videoId: video.id, directory: app.library.directory) }
             }
         }
         .onAppear { playback.pageAppeared(video.id) }

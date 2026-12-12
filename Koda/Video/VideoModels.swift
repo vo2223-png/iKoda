@@ -307,12 +307,13 @@ final class CommentsModel {
     var failure: String?
     let token: String
     /// What the commenters say, once asked for; kept with the comments so closing the sheet doesn't lose it.
-    let insights = CommentInsightsModel()
+    let insights: CommentInsightsModel
     @ObservationIgnored private var continuation: String?
     @ObservationIgnored private var started = false
 
-    init(token: String) {
+    init(token: String, videoId: String, directory: URL?) {
         self.token = token
+        insights = CommentInsightsModel(videoId: videoId, directory: directory)
     }
 
     var canLoadMore: Bool { continuation != nil }
