@@ -16,6 +16,7 @@ struct VideoThumbnail: View {
     /// The bar showing how far it was watched; off inside the player, which has its own.
     var showsProgress = true
     @Environment(\.displayScale) private var scale
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(Library.self) private var library
     @Environment(AppModel.self) private var app
     @State private var image: PlatformImage?
@@ -44,6 +45,15 @@ struct VideoThumbnail: View {
                 if showsProgress {
                     RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                         .strokeBorder(Color.primary.opacity(0.14), lineWidth: 1 / scale)
+                }
+            }
+            // A soft lift on the light themes only: on a dark page a black shadow has nothing to darken, and
+            // the hairline above is the edge there. Cast by a plain shape, not the picture.
+            .background {
+                if showsProgress, colorScheme == .light {
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .fill(.black)
+                        .shadow(color: .black.opacity(0.14), radius: 5, y: 2)
                 }
             }
             .overlay(alignment: .bottomTrailing) { badge }
