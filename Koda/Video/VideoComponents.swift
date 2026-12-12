@@ -44,16 +44,16 @@ struct VideoThumbnail: View {
             .overlay {
                 if showsProgress {
                     RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                        .strokeBorder(Color.primary.opacity(0.14), lineWidth: 1 / scale)
+                        .strokeBorder(Color.primary.opacity(0.14), lineWidth: 2 / scale)
                 }
             }
-            // A soft lift on the light themes only: on a dark page a black shadow has nothing to darken, and
-            // the hairline above is the edge there. Cast by a plain shape, not the picture.
+            // A soft lift, cast by a plain shape behind the picture. Deeper on the dark themes, where a
+            // black shadow has little to darken.
             .background {
-                if showsProgress, colorScheme == .light {
+                if showsProgress {
                     RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                         .fill(.black)
-                        .shadow(color: .black.opacity(0.14), radius: 5, y: 2)
+                        .shadow(color: .black.opacity(colorScheme == .dark ? 0.45 : 0.14), radius: 5, y: 2)
                 }
             }
             .overlay(alignment: .bottomTrailing) { badge }
