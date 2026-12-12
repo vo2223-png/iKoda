@@ -113,7 +113,7 @@ extension Route {
     /// Pages that open out of a cover; the rest push as usual.
     var zooms: Bool {
         switch self {
-        case .album, .artist, .playlist, .userPlaylist: true
+        case .album, .artist, .playlist, .userPlaylist, .video: true
         default: false
         }
     }

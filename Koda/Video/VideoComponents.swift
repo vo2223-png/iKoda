@@ -30,6 +30,8 @@ struct VideoThumbnail: View {
     @State private var storyboardAsked = false
     /// How far across the frame the finger is while scrubbing, 0 to 1.
     @State private var scrubFraction: Double?
+    /// Where the last scrub stopped, offered for a few seconds as "Play from…".
+    @State private var playFrom: TimeInterval?
     @State private var frameWidth: CGFloat = 1
 
     /// Lists' thumbnails preview on hover; the player's and the mini players' (which hide the
@@ -76,9 +78,17 @@ struct VideoThumbnail: View {
             }
             .overlay(alignment: .bottomTrailing) { badge }
             .overlay(alignment: .topLeading) { mark }
-            .sidewaysScrub(isEnabled: canScrub, began: { loadStoryboard() },
+            .overlay(alignment: .bottom) { playFromChip }
+            .sidewaysScrub(isEnabled: canScrub,
+                           began: { playFrom = nil; loadStoryboard() },
                            moved: { scrubFraction = min(1, max(0, $0 / frameWidth)) },
-                           ended: { withAnimation(.easeOut(duration: 0.15)) { scrubFraction = nil } })
+                           ended: { finishScrub() })
+            .task(id: playFrom) {
+                guard playFrom != nil else { return }
+                try? await Task.sleep(for: .seconds(5))
+                guard !Task.isCancelled else { return }
+                withAnimation(.easeOut(duration: 0.2)) { playFrom = nil }
+            }
             .task(id: video.id) {
                 guard !video.id.hasPrefix("placeholder") else { return }
                 let pixels = Int((width * scale).rounded(.up))
@@ -125,6 +135,38 @@ struct VideoThumbnail: View {
 
     private var canScrub: Bool {
         scrubs && !Platform.isMac && !video.isLive && (video.duration ?? 0) > 0 && !video.id.hasPrefix("placeholder")
+    }
+
+    /// Letting go puts the thumbnail back; where it stopped stays on offer, unless it was near the start.
+    private func finishScrub() {
+        let seconds = (scrubFraction ?? 0) * (video.duration ?? 0)
+        withAnimation(.easeOut(duration: 0.15)) {
+            scrubFraction = nil
+            playFrom = seconds >= 5 ? seconds : nil
+        }
+    }
+
+    @ViewBuilder
+    private var playFromChip: some View {
+        if let seconds = playFrom, scrubFraction == nil {
+            // Not a Button: inside the card's NavigationLink the link took the tap and opened the video
+            // from the start. A high-priority tap wins over the link around it.
+            Label("Play from \(Duration.seconds(seconds).formatted(seconds >= 3600 ? .time(pattern: .hourMinuteSecond) : .time(pattern: .minuteSecond)))",
+                  systemImage: "play.fill")
+                .font(.scaled(.caption).weight(.semibold).monospacedDigit())
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(.black.opacity(0.78), in: .capsule)
+                .foregroundStyle(.white)
+                .contentShape(.capsule)
+                .highPriorityGesture(TapGesture().onEnded {
+                    playFrom = nil
+                    app.play(video, at: seconds)
+                })
+                .accessibilityAddTraits(.isButton)
+                .padding(.bottom, 14)
+            .transition(.scale(scale: 0.9).combined(with: .opacity))
+        }
     }
 
     /// The frame under the finger and its time. The thumbnail stays until the first frame has arrived.
@@ -256,6 +298,7 @@ struct VideoCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             VideoThumbnail(video: video, width: width, scrubs: scrubs, showsMark: showsMark)
+                .zoomSource(.video(video), shape: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay(alignment: .topTrailing) {
                     // Save for later without opening it, under the pointer, as YouTube's cards offer.
                     if Platform.isMac, hovering {
@@ -299,6 +342,7 @@ struct VideoRow: View {
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             VideoThumbnail(video: video, cornerRadius: 9, width: thumbnailWidth, showsMark: showsMark)
+                .zoomSource(.video(video), shape: RoundedRectangle(cornerRadius: 9, style: .continuous))
                 .frame(width: thumbnailWidth)
             VStack(alignment: .leading, spacing: 3) {
                 Text(video.title)
