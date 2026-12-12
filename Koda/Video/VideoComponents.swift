@@ -25,13 +25,18 @@ struct VideoThumbnail: View {
     /// progress bar) are already the video.
     private var previews: Bool { Platform.isMac && showsProgress && app.settings.previewsVideosOnHover }
 
+    /// Watched to the end: the picture steps back into the page, so a feed shows what's new at a glance.
+    private var finished: Bool {
+        showsProgress && !video.isLive && (library.videoProgress[video.id]?.fraction ?? 0) >= 0.9
+    }
+
     var body: some View {
         Rectangle()
             .fill(.quaternary)
             .aspectRatio(16 / 9, contentMode: .fit)
             .overlay {
                 if let image {
-                    Image(platformImage: image).resizable().scaledToFill().transition(.opacity)
+                    Image(platformImage: image).resizable().scaledToFill().opacity(finished ? 0.5 : 1).transition(.opacity)
                 }
             }
             #if os(macOS)
