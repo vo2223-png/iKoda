@@ -69,7 +69,10 @@ struct VideoPlayerView: View {
     var body: some View {
         ZStack {
             Color.black
-            if hasPicture {
+            if hasPicture, playback.isAudioOnly {
+                // No picture is drawn (or paid for); the sound plays on, here and in the background.
+                AudioOnlyBackdrop(video: video, topInset: isFullScreen ? 20 : topInset)
+            } else if hasPicture {
                 VideoSurface(player: playback.player, role: isFullScreen ? .fullScreen : .page,
                              fills: isFullScreen && fillsScreen, register: playback.register)
             } else {
@@ -932,6 +935,42 @@ private struct ControlButton: View {
     }
 }
 
+/// What Audio Only shows in place of the picture: the video's thumbnail, dimmed and blurred, with a
+/// label at the top (the middle belongs to the play button).
+private struct AudioOnlyBackdrop: View {
+    let video: Video
+    let topInset: CGFloat
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            VideoThumbnail(video: video, cornerRadius: 0, width: 400, showsProgress: false)
+                .scaleEffect(1.15)
+                .blur(radius: 28)
+                .overlay(.black.opacity(0.5))
+                .clipped()
+            Label("Audio Only", systemImage: "headphones")
+                .font(.scaled(.caption).weight(.semibold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 10)
+                .frame(height: 26)
+                .background(.black.opacity(0.45), in: .capsule)
+                .padding(.top, 14 + topInset)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The "Audio Only" switch of both settings menus.
+private struct AudioOnlyToggle: View {
+    let playback: VideoPlayback
+
+    var body: some View {
+        Toggle(isOn: Binding(get: { playback.isAudioOnly }, set: { playback.isAudioOnly = $0 })) {
+            Label("Audio Only", systemImage: "headphones")
+        }
+    }
+}
+
 /// Quality, speed and captions, as submenus that show what's chosen.
 private struct VideoSettingsMenu: View {
     let playback: VideoPlayback
@@ -939,6 +978,8 @@ private struct VideoSettingsMenu: View {
 
     var body: some View {
         Menu {
+            AudioOnlyToggle(playback: playback)
+            Divider()
             Picker(selection: Binding(get: { playback.quality }, set: { playback.setQuality($0) })) {
                 Text("Auto").tag(0)
                 ForEach(playback.qualities, id: \.self) { lines in
@@ -1628,6 +1669,8 @@ private struct MacVideoSettingsMenu: View {
 
     var body: some View {
         Menu {
+            AudioOnlyToggle(playback: playback)
+            Divider()
             Picker(selection: Binding(get: { playback.quality }, set: { playback.setQuality($0) })) {
                 Text("Auto").tag(0)
                 ForEach(playback.qualities, id: \.self) { lines in

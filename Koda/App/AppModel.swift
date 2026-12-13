@@ -221,6 +221,13 @@ final class AppModel {
         videos.pauseMusic = { [player] in
             if player.wantsToPlay { player.togglePlayPause(from: "a video starting") }
         }
+        // The Lock Screen is the playing video's, and the songs' again when a song plays.
+        videos.onLockScreenOwnerChange = { [player] owns in player.yieldsRemoteControl = owns }
+        player.onReclaimRemoteControl = { [videos] in
+            videos.pause()
+            videos.releaseLockScreen()
+        }
+        videos.skipInterval = { settings.skipInterval.seconds }
         player.onListened = { [library] song, seconds in
             if settings.savesListeningHistory { library.addListening(seconds, to: song) }
         }
@@ -256,6 +263,7 @@ final class AppModel {
             guard let image = await ImagePipeline.shared.image(url, pixels: 600) else { return nil }
             return ImagePipeline.nowPlayingArtwork(image)
         }
+        videos.artworkLoader = player.artworkLoader
         player.animatedArtworkLoader = { @MainActor [weak self] song in
             guard let self else { return [:] }
             return await LockScreenAnimatedArt.artwork(for: song, app: self)

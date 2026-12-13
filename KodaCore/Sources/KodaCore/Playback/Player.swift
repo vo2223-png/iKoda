@@ -203,6 +203,17 @@ public final class Player {
         didSet { avPlayer.actionAtItemEnd = stopsAtEndOfSong ? .pause : .advance }
     }
 
+    /// A video has the Lock Screen and Control Center (its title, its transport commands) while this
+    /// is set: the songs' Now Playing entry and commands stand aside, and come back when it's cleared.
+    public var yieldsRemoteControl = false {
+        didSet {
+            guard oldValue, !yieldsRemoteControl else { return }
+            applyRemoteCommandAvailability()
+            updateNowPlaying()
+        }
+    }
+    /// A song asked to play while a video has the Lock Screen: the app pauses the video and hands it back.
+    public var onReclaimRemoteControl: (() -> Void)?
     /// Called when a song starts playing, for history.
     public var onSongStarted: ((Song) -> Void)?
     /// Called every few seconds of actual sound with the seconds heard since the last call, for listening stats.
@@ -349,6 +360,7 @@ public final class Player {
     /// over from another device).
     public func play(_ songs: [Song], startAt index: Int = 0, shuffled: Bool = false, from position: TimeInterval = 0) {
         guard !songs.isEmpty else { return }
+        reclaimRemoteControl()
         queue.replace(with: songs, startAt: index, shuffled: shuffled)
         retried = []
         wantsToPlay = true
@@ -378,6 +390,7 @@ public final class Player {
 
     public func resume() {
         guard queue.current != nil else { return }
+        reclaimRemoteControl()
         AutoMixLog.note("play at \(position().s1) s")
         wantsToPlay = true
         activateAudioSession()
@@ -531,7 +544,7 @@ public final class Player {
         phase = .idle
         duration = 0
         timeAnchor = TimeAnchor(position: 0, date: Date(), rate: 0)
-        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+        if !yieldsRemoteControl { MPNowPlayingInfoCenter.default().nowPlayingInfo = nil }
         persistQueue()
     }
 
@@ -1254,7 +1267,7 @@ public final class Player {
             // The same song again: iOS's Lock Screen keeps its own clock per song and, given the
             // same song with a new elapsed time, can stay at its end (-0:00). A fresh entry
             // makes it start over, as for a new song; `updateNowPlaying` below fills it.
-            MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+            if !yieldsRemoteControl { MPNowPlayingInfoCenter.default().nowPlayingInfo = nil }
             nowPlayingArtworkFor = nil
             nowPlayingAnimatedFor = nil
             AutoMixLog.note("repeat one came round: Now Playing restarted")
@@ -1527,42 +1540,68 @@ public final class Player {
 
     private func configureRemoteCommands() {
         let center = MPRemoteCommandCenter.shared()
+        // While a video has the Lock Screen these do nothing: its own handlers answer the same commands.
         center.playCommand.addTarget { @Sendable [weak self] _ in
             AutoMixLog.note("play asked by the system (Lock Screen, Control Center, headphones)")
-            Task { @MainActor in self?.resume() }
+            Task { @MainActor in if self?.yieldsRemoteControl == false { self?.resume() } }
             return .success
         }
         center.pauseCommand.addTarget { @Sendable [weak self] _ in
             AutoMixLog.note("pause asked by the system (Lock Screen, Control Center, headphones)")
-            Task { @MainActor in self?.pause(from: "the system's pause command") }
+            Task { @MainActor in if self?.yieldsRemoteControl == false { self?.pause(from: "the system's pause command") } }
             return .success
         }
         center.togglePlayPauseCommand.addTarget { @Sendable [weak self] _ in
-            Task { @MainActor in self?.togglePlayPause(from: "the system (Lock Screen, Control Center, headphones)") }
+            Task { @MainActor in
+                if self?.yieldsRemoteControl == false { self?.togglePlayPause(from: "the system (Lock Screen, Control Center, headphones)") }
+            }
             return .success
         }
-        center.nextTrackCommand.addTarget { @Sendable [weak self] _ in Task { @MainActor in self?.next() }; return .success }
-        center.previousTrackCommand.addTarget { @Sendable [weak self] _ in Task { @MainActor in self?.previous() }; return .success }
+        center.nextTrackCommand.addTarget { @Sendable [weak self] _ in
+            Task { @MainActor in if self?.yieldsRemoteControl == false { self?.next() } }
+            return .success
+        }
+        center.previousTrackCommand.addTarget { @Sendable [weak self] _ in
+            Task { @MainActor in if self?.yieldsRemoteControl == false { self?.previous() } }
+            return .success
+        }
         center.changePlaybackPositionCommand.addTarget { @Sendable [weak self] event in
             guard let event = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
             let time = event.positionTime
-            Task { @MainActor in self?.seek(to: time) }
+            Task { @MainActor in if self?.yieldsRemoteControl == false { self?.seek(to: time) } }
             return .success
         }
         center.changeShuffleModeCommand.addTarget { @Sendable [weak self] event in
             guard let event = event as? MPChangeShuffleModeCommandEvent else { return .commandFailed }
             let on = event.shuffleType != .off
-            Task { @MainActor in self?.setShuffle(on) }
+            Task { @MainActor in if self?.yieldsRemoteControl == false { self?.setShuffle(on) } }
             return .success
         }
         center.changeRepeatModeCommand.addTarget { @Sendable [weak self] event in
             guard let event = event as? MPChangeRepeatModeCommandEvent else { return .commandFailed }
             let mode: RepeatMode = switch event.repeatType { case .one: .one; case .all: .all; default: .off }
-            Task { @MainActor in self?.setRepeat(mode) }
+            Task { @MainActor in if self?.yieldsRemoteControl == false { self?.setRepeat(mode) } }
             return .success
         }
+        applyRemoteCommandAvailability()
+    }
+
+    /// Which Lock Screen buttons the songs offer: next and previous, not skip by seconds. A video
+    /// that takes the Lock Screen turns its own on and these off, and this puts them back.
+    private func applyRemoteCommandAvailability() {
+        let center = MPRemoteCommandCenter.shared()
+        center.nextTrackCommand.isEnabled = true
+        center.previousTrackCommand.isEnabled = true
+        center.changeShuffleModeCommand.isEnabled = true
+        center.changeRepeatModeCommand.isEnabled = true
         center.skipForwardCommand.isEnabled = false
         center.skipBackwardCommand.isEnabled = false
+    }
+
+    private func reclaimRemoteControl() {
+        guard yieldsRemoteControl else { return }
+        onReclaimRemoteControl?()
+        yieldsRemoteControl = false
     }
 
     private func updateRemoteCommandState() {
@@ -1572,6 +1611,7 @@ public final class Player {
     }
 
     private func updateNowPlaying() {
+        guard !yieldsRemoteControl else { return }
         let infoCenter = MPNowPlayingInfoCenter.default()
         guard let song = queue.current?.song else {
             infoCenter.nowPlayingInfo = nil

@@ -1,6 +1,7 @@
 import AVFoundation
 import AVKit
 import KodaCore
+import MediaPlayer
 import SwiftUI
 
 /// The one video player: what's on, its HLS stream on an AVPlayer, the state its controls draw
@@ -31,6 +32,19 @@ final class VideoPlayback {
     /// The tallest picture allowed for this video, in lines; 0 follows the connection. Each
     /// video starts at the default quality (Settings); the player's menu changes only this one.
     private(set) var quality = 0
+    /// Sound alone: no picture is drawn, the stream is the smallest it comes in, and nothing floats
+    /// into picture in picture. Kept between videos and launches.
+    var isAudioOnly = UserDefaults.standard.bool(forKey: "koda.video.audioOnly") {
+        didSet {
+            guard isAudioOnly != oldValue else { return }
+            UserDefaults.standard.set(isAudioOnly, forKey: "koda.video.audioOnly")
+            player.currentItem?.preferredMaximumResolution = resolutionLimit
+            #if os(iOS)
+            pictureInPicture?.canStartPictureInPictureAutomaticallyFromInline = !isAudioOnly
+            #endif
+            if isAudioOnly, pictureInPicture?.isPictureInPictureActive == true { pictureInPicture?.stopPictureInPicture() }
+        }
+    }
     /// Kept between videos, as YouTube keeps it.
     private(set) var speed: Float = 1
     /// The rate while a finger holds the video down; nil when nothing holds it.
@@ -113,6 +127,14 @@ final class VideoPlayback {
     /// Told when a video starts, for the profile's watched list.
     @ObservationIgnored var onWatch: ((Video) -> Void)?
     @ObservationIgnored var pauseMusic: (() -> Void)?
+    /// The video's entry on the Lock Screen and in Control Center, and the commands behind it.
+    @ObservationIgnored private lazy var lockScreen = VideoLockScreen(playback: self)
+    /// Told when the video takes the Lock Screen from the songs (true) or gives it back (false).
+    @ObservationIgnored var onLockScreenOwnerChange: ((Bool) -> Void)?
+    /// Loads the picture the Lock Screen shows for a video.
+    @ObservationIgnored var artworkLoader: (@MainActor (URL) async -> MPMediaItemArtwork?)?
+    /// How far the Lock Screen's skip buttons jump (AppSettings.skipInterval).
+    @ObservationIgnored var skipInterval: () -> TimeInterval = { 10 }
     /// The quality each video starts at (AppSettings.videoQuality).
     @ObservationIgnored var defaultQuality: () -> Int = { 0 }
     /// Where a video was left, to start it there again (the Library's progress).
@@ -167,6 +189,7 @@ final class VideoPlayback {
             if length.isFinite, length != duration { duration = length }
             if item.presentationSize != presentationSize { presentationSize = item.presentationSize }
         }
+        lockScreen.tick()
         guard let id = current?.id, player.currentItem != nil else { return }
         if playing { playedSeconds += 0.25 }
         skipSponsorSegment()
@@ -241,6 +264,7 @@ final class VideoPlayback {
         lastSpanReport = .distantPast
         lastProgressSave = -1
         pauseMusic?()
+        lockScreen.claim()
         loading = Task {
             defer { if current?.id == video.id { isLoading = false } }
             do {
@@ -250,8 +274,8 @@ final class VideoPlayback {
                 #if os(iOS)
                 item.externalMetadata = Self.metadata(for: video)
                 #endif
-                item.preferredMaximumResolution = Self.limit(for: quality)
                 qualities = stream.qualities
+                item.preferredMaximumResolution = resolutionLimit
                 storyboard = stream.storyboard
                 captionTracks = stream.captionTracks
                 if skipsSponsors(), !stream.isLive { loadSponsorSegments(for: video.id) }
@@ -298,6 +322,7 @@ final class VideoPlayback {
     func togglePlay() {
         if player.timeControlStatus == .paused {
             pauseMusic?()
+            lockScreen.claim()
             cancelAutoplay()
             // At the end, play starts it over.
             if hasEnded || (duration > 0 && time >= duration - 0.5) { seek(to: 0) }
@@ -426,6 +451,12 @@ final class VideoPlayback {
         suggested = nil
         queue = []
         isFullScreen = false
+        lockScreen.release()
+    }
+
+    /// A song is playing: the Lock Screen is the songs' again.
+    func releaseLockScreen() {
+        lockScreen.release()
     }
 
     /// The last of the old video's progress and history before another replaces it.
@@ -589,7 +620,13 @@ final class VideoPlayback {
     /// This video's quality, from the player's menu.
     func setQuality(_ lines: Int) {
         quality = lines
-        player.currentItem?.preferredMaximumResolution = Self.limit(for: lines)
+        player.currentItem?.preferredMaximumResolution = resolutionLimit
+    }
+
+    /// The tallest picture the stream may use: the chosen quality, or with Audio Only the smallest it
+    /// comes in (there is no picture to see, so none is paid for).
+    private var resolutionLimit: CGSize {
+        Self.limit(for: isAudioOnly ? (qualities.last ?? 144) : quality)
     }
 
     func setSpeed(_ rate: Float) {
@@ -651,7 +688,7 @@ final class VideoPlayback {
         pictureInPictureLayer = layer
         let controller = AVPictureInPictureController(playerLayer: layer)
         #if os(iOS)
-        controller?.canStartPictureInPictureAutomaticallyFromInline = true
+        controller?.canStartPictureInPictureAutomaticallyFromInline = !isAudioOnly
         #endif
         let delegate = PictureInPictureDelegate { [weak self] active in self?.isInPictureInPicture = active }
         controller?.delegate = delegate
@@ -659,7 +696,7 @@ final class VideoPlayback {
         pictureInPictureDelegate = delegate
     }
 
-    var canPictureInPicture: Bool { pictureInPicture != nil }
+    var canPictureInPicture: Bool { pictureInPicture != nil && !isAudioOnly }
 
     func togglePictureInPicture() {
         guard let pictureInPicture else { return }
