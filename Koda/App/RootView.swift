@@ -144,6 +144,12 @@ struct RootView: View {
         .onOpenURL { url in
             if !model.open(url) { model.linkError = "Koda can open links to YouTube and YouTube Music: songs, videos, albums, playlists, artists and channels." }
         }
+        .alert("Couldn't Copy Transcript", isPresented: Binding(get: { model.copyError != nil }, set: { if !$0 { model.copyError = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(model.copyError ?? "")
+        }
+        .sensoryFeedback(.success, trigger: model.transcriptCopies)
         .alert("Couldn't Open Link", isPresented: Binding(get: { model.linkError != nil }, set: { if !$0 { model.linkError = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {

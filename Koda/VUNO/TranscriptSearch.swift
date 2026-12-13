@@ -10,6 +10,24 @@ extension AppModel {
         Task.detached(priority: .utility) { TranscriptIndex.save(indexed, in: directory) }
     }
 
+    /// Copy Transcript from a thumbnail's menu: reads the video's captions (the listener's language
+    /// when it has them) and puts the whole text on the clipboard.
+    func copyTranscript(of video: Video) async {
+        do {
+            let tracks = try await music.videoStream(video.id).captionTracks
+            guard let track = CaptionTrack.preferred(in: tracks, languages: Locale.preferredLanguages) else {
+                copyError = "This video has no captions."
+                return
+            }
+            let transcript = try await music.transcript(track)
+            indexTranscript(transcript, of: video)
+            PlatformImages.copy(transcript.plainText)
+            transcriptCopies += 1
+        } catch {
+            copyError = error.friendlyMessage
+        }
+    }
+
     /// Opens a video at a moment, as a search result or an answer's citation does.
     func play(_ video: Video, at start: TimeInterval) {
         videos.play(video, startingAt: start)

@@ -64,6 +64,10 @@ final class AppModel {
     var playlistTarget: PlaylistTarget?
     /// A shared link that could not be opened, shown as an alert.
     var linkError: String?
+    /// Why Copy Transcript from a thumbnail's menu came back empty-handed.
+    var copyError: String?
+    /// Counts transcripts put on the clipboard, for a haptic (a menu closes before the answer arrives).
+    var transcriptCopies = 0
     /// The sheet that adds a profile, asked for from a toolbar menu, the profile page or the Mac's sidebar.
     var isAddingProfile = false
     /// The pane the Mac's Settings window should show when it next opens or is already open.

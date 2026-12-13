@@ -570,6 +570,10 @@ struct TranscriptSheet: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
+                CopyTranscriptButton(model: model)
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.glass)
+                    .fixedSize()
                 TranscriptLanguageMenu(model: model)
                     .labelStyle(.iconOnly)
                     .menuStyle(.button)
@@ -595,6 +599,7 @@ struct TranscriptSheet: View {
                 .toolbar {
                     // The language sits top right whatever else the bar holds, as a glass button.
                     ToolbarItem(placement: .primaryAction) { TranscriptLanguageMenu(model: model) }
+                    ToolbarItem(placement: .primaryAction) { CopyTranscriptButton(model: model) }
                     if !model.matches.isEmpty {
                         ToolbarItemGroup(placement: .primaryAction) {
                             Button("Previous Match", systemImage: "chevron.up") { model.step(by: -1) }
@@ -619,6 +624,23 @@ struct TranscriptSheet: View {
             return model.matches.isEmpty ? "No Matches" : "\(model.matchIndex + 1) of \(model.matches.count)"
         }
         return model.track?.name ?? ""
+    }
+}
+
+/// Puts the whole transcript on the clipboard: as it's shown, so a translation copies translated.
+struct CopyTranscriptButton: View {
+    let model: TranscriptModel
+    @State private var copies = 0
+
+    var body: some View {
+        Button("Copy Transcript", systemImage: "doc.on.doc") {
+            guard let transcript = model.shown else { return }
+            PlatformImages.copy(transcript.plainText)
+            copies += 1
+        }
+        .symbolEffect(.bounce, value: copies)
+        .sensoryFeedback(.success, trigger: copies)
+        .disabled(model.shown == nil)
     }
 }
 

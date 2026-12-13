@@ -112,6 +112,11 @@ public struct Transcript: Sendable, Hashable {
 
     /// The passage being spoken at `seconds`: the last one started, while it lasts. Between
     /// passages and after the last, the one just finished, so the reader doesn't flicker away.
+    /// All of it as plain text for the clipboard: a passage to a paragraph, a blank line between.
+    public var plainText: String {
+        paragraphs.map(\.text).filter { !$0.isEmpty }.joined(separator: "\n\n")
+    }
+
     public func paragraphIndex(at seconds: TimeInterval) -> Int? {
         var low = 0, high = paragraphs.count
         while low < high {

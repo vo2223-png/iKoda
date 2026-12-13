@@ -264,6 +264,11 @@ struct MacRootView: View {
 
     private func dialogs<V: View>(_ content: V) -> some View {
         content
+        .alert("Couldn't Copy Transcript", isPresented: Binding(get: { model.copyError != nil }, set: { if !$0 { model.copyError = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(model.copyError ?? "")
+        }
         .alert("Couldn't Open Link", isPresented: Binding(get: { model.linkError != nil }, set: { if !$0 { model.linkError = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {

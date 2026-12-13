@@ -413,6 +413,9 @@ struct VideoMenuItems: View {
             Button("Ask About Video…", systemImage: "apple.intelligence") {
                 app.askRequest = VideoAskRequest(video: video, music: app.music) { [app, video] in app.indexTranscript($0, of: video) }
             }
+            Button("Copy Transcript", systemImage: "doc.on.doc") {
+                Task { await app.copyTranscript(of: video) }
+            }
         }
         Divider()
         ShareLink(item: video.watchURL, subject: Text(video.title)) { Label("Share", systemImage: "square.and.arrow.up") }
