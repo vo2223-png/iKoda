@@ -1,3 +1,4 @@
+import CoreSpotlight
 import KodaCore
 import SwiftUI
 
@@ -141,6 +142,9 @@ struct RootView: View {
             videoSearchPath = []
         }
         .onContinueUserActivity(HandoffPublisher.activityType) { model.continueListening($0) }
+        .onContinueUserActivity(CSSearchableItemActionType) { activity in
+            if let id = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String { SpotlightVideos.open(id, app: model) }
+        }
         .onOpenURL { url in
             if !model.open(url) { model.linkError = "Koda can open links to YouTube and YouTube Music: songs, videos, albums, playlists, artists and channels." }
         }

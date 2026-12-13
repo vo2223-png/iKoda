@@ -536,6 +536,8 @@ private struct MacPlaybackPane: View {
                                   isOn: $settings.autoplaysVideos)
                 MacSettingsToggle(title: "Ambient colour", detail: "The watch page takes a faint wash of the colours of the video's thumbnail.",
                                   isOn: $settings.ambientWatchColor)
+                MacSettingsToggle(title: "Videos in Spotlight", detail: "Find videos Koda has read, and the moments you saved, by what was said. Stays on this Mac.",
+                                  isOn: $settings.spotlightVideos)
                 MacSettingsToggle(title: "Search inside saved videos",
                                   detail: "\(app.transcriptCrawler.summary) Reads the captions of history, Watch Later and Liked Videos slowly, at most 300 a day.",
                                   isOn: app.transcriptCrawler.switchBinding(app))

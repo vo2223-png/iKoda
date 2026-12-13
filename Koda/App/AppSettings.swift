@@ -241,6 +241,8 @@ final class AppSettings {
     var playerShadowDistance: Double { didSet { defaults.set(playerShadowDistance, forKey: Keys.videoShadowDistance) } }
     /// The watch page takes a faint wash of the video's thumbnail colours.
     var ambientWatchColor: Bool { didSet { defaults.set(ambientWatchColor, forKey: Keys.ambientWatchColor) } }
+    /// Videos Koda has read, and moments saved from them, can be found in Spotlight.
+    var spotlightVideos: Bool { didSet { defaults.set(spotlightVideos, forKey: Keys.spotlightVideos) } }
     var playerShadow: Bool { didSet { defaults.set(playerShadow, forKey: Keys.videoShadow) } }
     var roundsPlayerCorners: Bool { didSet { defaults.set(roundsPlayerCorners, forKey: Keys.videoRounded) } }
     /// How round the player's bottom corners are, in points; its top stays square.
@@ -299,6 +301,7 @@ final class AppSettings {
         static let videoRounded = "koda.video.roundedPlayer"
         static let videoShadow = "koda.video.playerShadow"
         static let ambientWatchColor = "koda.video.ambientColor"
+        static let spotlightVideos = "koda.video.spotlight"
         static let videoShadowStrength = "koda.video.shadowStrength"
         static let videoShadowDistance = "koda.video.shadowDistance"
         static let videoCornerRadius = "koda.video.cornerRadius"
@@ -350,6 +353,7 @@ final class AppSettings {
         roundsPlayerCorners = d.bool(forKey: Keys.videoRounded)
         playerShadow = d.bool(forKey: Keys.videoShadow)
         ambientWatchColor = d.object(forKey: Keys.ambientWatchColor) as? Bool ?? true
+        spotlightVideos = d.object(forKey: Keys.spotlightVideos) as? Bool ?? true
         playerShadowStrength = d.object(forKey: Keys.videoShadowStrength) as? Double ?? 0.85
         playerShadowDistance = d.object(forKey: Keys.videoShadowDistance) as? Double ?? 24
         playerCornerRadius = d.object(forKey: Keys.videoCornerRadius) as? Double ?? 32

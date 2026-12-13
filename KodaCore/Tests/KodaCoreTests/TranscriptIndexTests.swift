@@ -22,6 +22,14 @@ import Testing
         #expect(hits.first?.passages.first?.start == 0)
     }
 
+    @Test func aKeptVideoCanBeLookedUpById() {
+        let directory = folder()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        TranscriptIndex.save(transcript("aaa", ["Hello there"]), in: directory)
+        #expect(TranscriptIndex.video("aaa", in: directory)?.title == "Video aaa")
+        #expect(TranscriptIndex.video("zzz", in: directory) == nil)
+    }
+
     @Test func moreMatchingPassagesRankFirst() {
         let directory = folder()
         defer { try? FileManager.default.removeItem(at: directory) }

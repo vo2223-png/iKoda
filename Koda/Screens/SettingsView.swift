@@ -115,6 +115,9 @@ struct SettingsView: View {
                             Toggle(isOn: $settings.ambientWatchColor) {
                                 SettingLabel("Ambient Colour", systemImage: "drop.halffull", tint: .orange)
                             }
+                            Toggle(isOn: $settings.spotlightVideos) {
+                                SettingLabel("Videos in Spotlight", systemImage: "magnifyingglass", tint: .blue)
+                            }
                             Toggle(isOn: $settings.playerShadow) {
                                 SettingLabel("Player Shadow", systemImage: "shadow", tint: .gray)
                             }

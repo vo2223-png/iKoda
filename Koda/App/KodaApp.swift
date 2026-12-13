@@ -121,6 +121,7 @@ extension KodaApp {
             .frame(minWidth: Platform.isMac ? 700 : nil, minHeight: Platform.isMac ? 520 : nil)
             // Spotlight and Siri learn the liked songs and playlists, and again when they change.
             .task(id: IntentsIndexKey(model.library)) { IntentsIndex.update(model) }
+            .task(id: SpotlightVideos.Key(model)) { await SpotlightVideos.keep(model) }
             // Not while the app is still starting up.
             .task(id: model.library.directory) {
                 try? await Task.sleep(for: .seconds(30))

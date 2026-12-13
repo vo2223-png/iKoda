@@ -111,6 +111,12 @@ public enum TranscriptIndex {
         return ids
     }
 
+    /// A kept video, whatever was said in it.
+    public static func video(_ videoId: String, in directory: URL) -> Video? {
+        guard let db = Database(in: directory, create: false) else { return nil }
+        return db.videos([videoId])[videoId]?.0
+    }
+
     /// What was said in a kept video, in order; nil when it was never read, empty when it has no captions.
     public static func passages(of videoId: String, in directory: URL) -> [IndexedTranscript.Passage]? {
         guard let db = Database(in: directory, create: false) else { return nil }
