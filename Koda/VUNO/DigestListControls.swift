@@ -72,6 +72,9 @@ struct DigestMenu: View {
                     app.libraryAsk = LibraryAskRequest(question: "", scope: .init(title: options.filter.topic ?? scope, ids: Set(shown.map(\.id))))
                 }
             }
+            if let topic = options.filter.topic, let notes = app.notes(topic: topic, in: shown) {
+                ShareLink(item: notes, subject: Text(topic)) { Label("Export \(topic) Notes", systemImage: "note.text") }
+            }
         } label: {
             Label("Sort", systemImage: "arrow.up.arrow.down")
         }

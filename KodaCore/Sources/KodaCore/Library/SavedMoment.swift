@@ -42,11 +42,7 @@ public struct SavedMoment: Identifiable, Hashable, Codable, Sendable {
             if let channel = video.channel?.name { lines.append("*\(channel)*") }
             for moment in group.sorted(by: { $0.start < $1.start }) {
                 lines.append("")
-                let seconds = Int(moment.start)
-                let time = seconds >= 3600
-                    ? String(format: "%d:%02d:%02d", seconds / 3600, seconds % 3600 / 60, seconds % 60)
-                    : String(format: "%d:%02d", seconds / 60, seconds % 60)
-                lines.append("- [\(time)](https://youtu.be/\(video.id)?t=\(seconds)) \(moment.quote)")
+                lines.append("- [\(VideoNotes.clock(moment.start))](\(VideoNotes.link(video, at: moment.start))) \(moment.quote)")
                 if !moment.note.isEmpty { lines.append("  - Note: \(moment.note)") }
             }
         }

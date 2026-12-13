@@ -25,6 +25,8 @@ struct VideoWatchView: View {
     @State private var watch: WatchModel
     @State private var size: CGSize = .zero
     @State private var showsComments = false
+    /// Kept videos about the same things as this one.
+    @State private var related: [TranscriptIndex.Excerpt] = []
     @State private var showsQueue = false
     @State private var showsChapters = false
     /// The height under the iPhone's player, down to the screen's edge: where the comments and
@@ -300,6 +302,9 @@ struct VideoWatchView: View {
                 if !page.chapters.isEmpty {
                     ChapterList(chapters: page.chapters, video: shown, playback: playback)
                 }
+                if !related.isEmpty {
+                    RelatedInLibrary(found: related)
+                }
                 if let comments {
                     CommentsCard(model: comments, count: page.commentCount) { showsComments = true }
                 }
@@ -329,6 +334,7 @@ struct VideoWatchView: View {
                 .loadingPlaceholder()
             }
         }
+        .task(id: "\(shown.id)|\(app.digests.digests[shown.id]?.summary ?? "")") { related = await app.relatedVideos(to: shown) }
     }
 
     /// Like and dislike, Share and, on the iPhone, the comments: a row of glass capsules that
@@ -353,14 +359,15 @@ struct VideoWatchView: View {
                 .contentTransition(.symbolEffect(.replace))
                 .help(saved ? "Remove from Watch Later" : "Save to Watch Later")
             }
-            ShareLink(item: video.watchURL, subject: Text(shown.title)) {
-                Label("Share", systemImage: "square.and.arrow.up")
-                    .font(.scaled(.subheadline).weight(.semibold))
-                    .padding(.horizontal, 14)
-                    .frame(height: 36)
+            ShareLink(item: video.watchURL, subject: Text(shown.title)) { capsuleLabel("Share", systemImage: "square.and.arrow.up") }
+                .buttonStyle(.plain)
+                .glassEffect(.regular.interactive(), in: .capsule)
+            if let notes = app.notes(for: shown, chapters: page.chapters) {
+                ShareLink(item: notes, subject: Text(shown.title)) { capsuleLabel("Notes", systemImage: "note.text") }
+                    .buttonStyle(.plain)
+                    .glassEffect(.regular.interactive(), in: .capsule)
+                    .help("Share the summary, chapters and saved moments of this video as Markdown")
             }
-            .buttonStyle(.plain)
-            .glassEffect(.regular.interactive(), in: .capsule)
             if page.commentsToken != nil {
                 ActionCapsule(title: page.commentCount.map { "Comments \($0)" } ?? "Comments", systemImage: "text.bubble") {
                     showsComments = true
@@ -375,6 +382,13 @@ struct VideoWatchView: View {
             }
         }
         .fixedSize()
+    }
+
+    private func capsuleLabel(_ title: LocalizedStringKey, systemImage: String) -> some View {
+        Label(title, systemImage: systemImage)
+            .font(.scaled(.subheadline).weight(.semibold))
+            .padding(.horizontal, 14)
+            .frame(height: 36)
     }
 
     /// Captions are known only for the video playing (the stream's answer lists them).

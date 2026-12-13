@@ -169,7 +169,8 @@ public enum TranscriptIndex {
     /// The passages across every kept video that best answer a question, best first, no more than
     /// `perVideo` from one, and only from `videoIds` when given. Any of the question's words may match, the rarer ones counting more, so
     /// a question in a sentence finds its passages.
-    public static func excerpts(for question: String, limit count: Int = 40, perVideo: Int = 4, videoIds: Set<String>? = nil, in directory: URL) -> [Excerpt] {
+    public static func excerpts(for question: String, limit count: Int = 40, perVideo: Int = 4, videoIds: Set<String>? = nil,
+                                excluding excluded: String? = nil, in directory: URL) -> [Excerpt] {
         let words = significantWords(question)
         guard let match = ftsQuery(words, joining: " OR ", prefixes: true),
               let db = Database(in: directory, create: false) else { return [] }
@@ -178,8 +179,8 @@ public enum TranscriptIndex {
         db.query("""
             SELECT p.video, p.start, p.text FROM passage_fts
             JOIN passage p ON p.id = passage_fts.rowid
-            WHERE passage_fts MATCH ? ORDER BY passage_fts.rank LIMIT ?
-            """, [.text(match), .int(videoIds == nil ? count * perVideo * 4 : 5000)]) { row in
+            WHERE passage_fts MATCH ? AND p.video <> ? ORDER BY passage_fts.rank LIMIT ?
+            """, [.text(match), .text(excluded ?? ""), .int(videoIds == nil ? count * perVideo * 4 : 5000)]) { row in
             let id = row.text(0)
             guard videoIds?.contains(id) ?? true, perId[id, default: 0] < perVideo, rows.count < count else { return }
             perId[id, default: 0] += 1
@@ -189,6 +190,13 @@ public enum TranscriptIndex {
         return rows.compactMap { row in
             videos[row.id].map { Excerpt(video: $0.0, start: row.start, text: row.text) }
         }
+    }
+
+    /// One passage from each of the kept videos that talk about the same things as `text` (a title and a
+    /// summary), best match first, never the video itself.
+    public static func related(to videoId: String, about text: String, limit: Int = 4, in directory: URL) -> [Excerpt] {
+        // Reads past the first few rows, which one video with many matches could fill.
+        Array(excerpts(for: text, limit: 40, perVideo: 1, excluding: videoId, in: directory).prefix(limit))
     }
 
     // MARK: Words
