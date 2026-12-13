@@ -105,7 +105,7 @@ struct VideoHomeView: View {
                         VideoCard(video: video, width: 420, scrubs: true, isNew: newIDs.contains(video.id))
                     }
                     .buttonStyle(.plain)
-                    .contextMenu { VideoMenuItems(video: video, offersHiding: model.kind == .home) }
+                    .videoMenu(video, offersHiding: model.kind == .home)
                     .padding(.horizontal, VideoMetrics.side)
                 }
                 if model.canLoadMore {
@@ -239,8 +239,7 @@ struct VideoCardGrid: View {
                         VideoCard(video: video, width: cardWidth, showsChannel: showsChannel, showsMark: showsMarks, isNew: newIDs.contains(video.id))
                     }
                     .buttonStyle(.plain)
-                    .contextMenu {
-                        VideoMenuItems(video: video, offersHiding: offersHiding)
+                    .videoMenu(video, offersHiding: offersHiding) {
                         if let summarize, case .available = app.digests.status(video) {
                             Button("Summarize", systemImage: "sparkles") { summarize(video) }
                         }
@@ -344,7 +343,7 @@ struct ContinueWatchingShelf: View {
                     .frame(width: width)
             }
             .buttonStyle(.plain)
-            .contextMenu { VideoMenuItems(video: video) }
+            .videoMenu(video)
         }
     }
 }
@@ -423,7 +422,7 @@ struct VideoSearchResultsView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         NavigationLink(value: Route.video(video)) { VideoCard(video: video, width: 420, scrubs: true) }
                             .buttonStyle(.plain)
-                            .contextMenu { VideoMenuItems(video: video) }
+                            .videoMenu(video)
                         DigestText(video: video)
                     }
                     .padding(.horizontal, VideoMetrics.side)

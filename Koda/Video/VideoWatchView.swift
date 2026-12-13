@@ -465,7 +465,7 @@ struct VideoWatchView: View {
                     VideoRow(video: queued, thumbnailWidth: Platform.isMac ? 168 : 156)
                 }
                 .buttonStyle(.plain)
-                .contextMenu { VideoMenuItems(video: queued) }
+                .videoMenu(queued)
             }
         }
     }
@@ -482,7 +482,7 @@ struct VideoWatchView: View {
                             VideoRow(video: related, thumbnailWidth: Platform.isMac ? 168 : 156)
                         }
                         .buttonStyle(.plain)
-                        .contextMenu { VideoMenuItems(video: related, offersHiding: true) }
+                        .videoMenu(related, offersHiding: true)
                     }
                     if page.related.continuation != nil {
                         LoadMoreTrigger { await watch.loadMore(music: app.music) }

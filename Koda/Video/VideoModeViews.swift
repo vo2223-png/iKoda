@@ -179,6 +179,14 @@ struct VideoLibraryView: View {
                                         withAnimation { library.removeWatched(video.id) }
                                     }
                                 }
+                                .videoMenu(video) {
+                                    if case .available = app.digests.status(video) {
+                                        Button("Summarize", systemImage: "sparkles") { confirming = [video] }
+                                    }
+                                    Button("Remove from Watched", systemImage: "trash", role: .destructive) {
+                                        withAnimation { library.removeWatched(video.id) }
+                                    }
+                                }
                                 .listRowBackground(Color.clear)
                             }
                         } header: {

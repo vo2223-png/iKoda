@@ -104,7 +104,7 @@ struct ExploreView: View {
                 VideoCard(video: video, width: width).frame(width: width)
             }
             .buttonStyle(.plain)
-            .contextMenu { VideoMenuItems(video: video) }
+            .videoMenu(video)
         }
     }
 
@@ -216,8 +216,7 @@ struct VideoPlaylistView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         NavigationLink(value: Route.video(video)) { VideoRow(video: video, showsMark: true) }
                             .buttonStyle(.plain)
-                            .contextMenu {
-                                VideoMenuItems(video: video)
+                            .videoMenu(video) {
                                 if digests, case .available = app.digests.status(video) {
                                     Button("Summarize", systemImage: "sparkles") { confirming = [video] }
                                 }
