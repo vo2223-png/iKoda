@@ -15,21 +15,27 @@ struct RelatedInLibrary: View {
                 Button {
                     app.play(excerpt.video, at: excerpt.start)
                 } label: {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(excerpt.video.title.isEmpty ? "Untitled Video" : excerpt.video.title)
-                            .font(.scaled(.subheadline).weight(.semibold))
-                            .lineLimit(2)
-                            .multilineTextAlignment(.leading)
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Text(VideoScrubber.format(excerpt.start))
-                                .font(.scaled(.caption).monospacedDigit().weight(.medium))
-                                .foregroundStyle(.tint)
-                            Text(excerpt.text)
-                                .font(.scaled(.footnote))
-                                .foregroundStyle(.secondary)
+                    // A small thumbnail at the top left; the card grows with the words beside it.
+                    HStack(alignment: .top, spacing: 12) {
+                        VideoThumbnail(video: excerpt.video, cornerRadius: 8, width: 84, showsProgress: false)
+                            .frame(width: 84)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(excerpt.video.title.isEmpty ? "Untitled Video" : excerpt.video.title)
+                                .font(.scaled(.subheadline).weight(.semibold))
                                 .lineLimit(2)
                                 .multilineTextAlignment(.leading)
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                Text(VideoScrubber.format(excerpt.start))
+                                    .font(.scaled(.caption).monospacedDigit().weight(.medium))
+                                    .foregroundStyle(.tint)
+                                Text(excerpt.text)
+                                    .font(.scaled(.footnote))
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(3)
+                                    .multilineTextAlignment(.leading)
+                            }
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .padding(12)
                     .frame(maxWidth: .infinity, alignment: .leading)

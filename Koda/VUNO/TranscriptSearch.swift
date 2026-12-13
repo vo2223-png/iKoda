@@ -65,10 +65,13 @@ struct TranscriptHitsSection: View {
                         .controlSize(.small)
                     }
                     ForEach(hits) { hit in
+                        HStack(alignment: .top, spacing: 12) {
+                            VideoThumbnail(video: hit.video, cornerRadius: 8, width: 84, showsProgress: false)
+                                .frame(width: 84)
                         VStack(alignment: .leading, spacing: 4) {
                             Text(hit.video.title.isEmpty ? "Untitled Video" : hit.video.title)
                                 .font(.scaled(.subheadline).weight(.semibold))
-                                .lineLimit(1)
+                                .lineLimit(2)
                             ForEach(hit.passages, id: \.self) { passage in
                                 HStack(alignment: .top, spacing: 0) {
                                 Button {
@@ -96,6 +99,7 @@ struct TranscriptHitsSection: View {
                                     .font(.scaled(.caption2))
                                     .foregroundStyle(.tertiary)
                             }
+                        }
                         }
                         .padding(12)
                         .frame(maxWidth: .infinity, alignment: .leading)

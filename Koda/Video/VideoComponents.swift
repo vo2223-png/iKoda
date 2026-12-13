@@ -252,13 +252,15 @@ struct VideoThumbnail: View {
                 .foregroundStyle(.white)
                 .padding(6)
         } else if let duration = video.duration {
+            // On a small thumbnail (beside a title in a list) the badge shrinks with it.
+            let compact = width < 150
             Text(Duration.seconds(duration).formatted(duration >= 3600 ? .time(pattern: .hourMinuteSecond) : .time(pattern: .minuteSecond)))
-                .font(.scaled(.caption2).weight(.semibold).monospacedDigit())
-                .padding(.horizontal, 6)
-                .padding(.vertical, 3)
-                .background(.black.opacity(0.75), in: .rect(cornerRadius: 5, style: .continuous))
+                .font(compact ? .system(size: 9, weight: .semibold).monospacedDigit() : .scaled(.caption2).weight(.semibold).monospacedDigit())
+                .padding(.horizontal, compact ? 4 : 6)
+                .padding(.vertical, compact ? 1.5 : 3)
+                .background(.black.opacity(0.75), in: .rect(cornerRadius: compact ? 4 : 5, style: .continuous))
                 .foregroundStyle(.white)
-                .padding(6)
+                .padding(compact ? 3 : 6)
                 .padding(.bottom, library.videoProgress[video.id] == nil ? 0 : 3)
         }
     }
