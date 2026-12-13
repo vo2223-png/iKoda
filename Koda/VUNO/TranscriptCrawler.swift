@@ -9,9 +9,14 @@ import SwiftUI
 final class TranscriptCrawler {
     enum State: Equatable {
         case off, gathering, reading
-        /// Waiting until `Date`: the day's share is read, or YouTube asked for a pause.
-        case resting(until: Date)
+        /// Waiting until `Date`, for the reason given.
+        case resting(until: Date, reason: Reason)
         case upToDate
+    }
+
+    /// Why it is resting: the day's share is read, or YouTube asked Koda to slow down.
+    enum Reason: String {
+        case dailyShare, slowDown
     }
 
     private(set) var state = State.off
@@ -37,16 +42,22 @@ final class TranscriptCrawler {
         static let day = "koda.transcripts.day"
         static let count = "koda.transcripts.count"
         static let restUntil = "koda.transcripts.restUntil"
+        static let restReason = "koda.transcripts.restReason"
+        static let restLeft = "koda.transcripts.restLeft"
     }
 
     private let defaults = UserDefaults.standard
     private var task: Task<Void, Never>?
+    /// Wakes the crawler when a rest ends while Koda is open.
+    private var wake: Task<Void, Never>?
 
     /// Starts reading if the listener turned it on, again from the top if it was reading. Called a
     /// little after launch, when the profile changes and when it's switched on.
     func resume(_ app: AppModel) {
         task?.cancel()
         task = nil
+        wake?.cancel()
+        wake = nil
         guard isOn, let directory = app.library.directory else { return }
         state = .gathering
         done = 0
@@ -69,12 +80,15 @@ final class TranscriptCrawler {
     func stop() {
         task?.cancel()
         task = nil
+        wake?.cancel()
+        wake = nil
         state = .off
     }
 
     private func run(_ app: AppModel, directory: URL) async {
         if let wait = restingUntil, wait > .now {
-            state = .resting(until: wait)
+            state = .resting(until: wait, reason: restReason)
+            scheduleWake(app, at: wait)
             return
         }
         let candidates = await gather(app)
@@ -85,14 +99,14 @@ final class TranscriptCrawler {
         state = pending.isEmpty ? .upToDate : .reading
         for video in pending {
             guard !Task.isCancelled else { return }
-            guard readToday < Self.dailyShare else { return rest(until: Self.tomorrow) }
+            guard readToday < Self.dailyShare else { return rest(.dailyShare, left: total - done, app: app) }
             do {
                 let indexed = try await read(video, app: app)
                 Task.detached(priority: .utility) { TranscriptIndex.save(indexed, in: directory) }
                 count()
                 done += 1
             } catch let error as MusicError where error == .rateLimited || error == .botCheck || error == .badResponse(429) {
-                return rest(until: Self.tomorrow)
+                return rest(.slowDown, left: total - done, app: app)
             } catch let error as MusicError where error == .network {
                 // Offline or timing out: no verdict on any video; try again next launch.
                 state = .off
@@ -136,9 +150,28 @@ final class TranscriptCrawler {
         return videos.filter { seen.insert($0.id).inserted }
     }
 
-    private func rest(until date: Date) {
+    /// Rests for a day, remembering why and how many videos were still waiting.
+    private func rest(_ reason: Reason, left: Int, app: AppModel) {
+        let date = Self.tomorrow
         defaults.set(date.timeIntervalSince1970, forKey: Keys.restUntil)
-        state = .resting(until: date)
+        defaults.set(reason.rawValue, forKey: Keys.restReason)
+        defaults.set(max(left, 0), forKey: Keys.restLeft)
+        state = .resting(until: date, reason: reason)
+        scheduleWake(app, at: date)
+    }
+
+    /// Starts reading again when the rest ends, if Koda is still open then.
+    private func scheduleWake(_ app: AppModel, at date: Date) {
+        wake?.cancel()
+        wake = Task { [weak self, weak app] in
+            try? await Task.sleep(for: .seconds(max(date.timeIntervalSinceNow, 0) + 1))
+            guard !Task.isCancelled, let self, let app, isOn else { return }
+            resume(app)
+        }
+    }
+
+    private var restReason: Reason {
+        defaults.string(forKey: Keys.restReason).flatMap(Reason.init) ?? .dailyShare
     }
 
     private var restingUntil: Date? {
@@ -165,9 +198,33 @@ final class TranscriptCrawler {
         case .off: isOn ? "Starts when Koda opens." : "Off."
         case .gathering: "Looking at your videos…"
         case .reading: "Reading \(done + 1) of \(total)…"
-        case .resting(let date): "Resting until \(date.formatted(date: .omitted, time: .shortened)). YouTube asked for a pause, or today's share is read."
+        case .resting(let date, let reason): resting(until: date, reason: reason)
         case .upToDate: "Every video in your history and saved lists is searchable."
         }
+    }
+}
+
+extension TranscriptCrawler {
+    /// "Read 300 videos today. About 940 to go. Resting until tomorrow at 18:52."
+    fileprivate func resting(until date: Date, reason: Reason) -> String {
+        let when = Self.dayAndTime(date)
+        let left = defaults.integer(forKey: Keys.restLeft)
+        let togo = left > 0 ? " About \(left.formatted()) to go." : ""
+        switch reason {
+        case .dailyShare:
+            return "Read \(Self.dailyShare) videos today.\(togo) Resting until \(when)."
+        case .slowDown:
+            return "YouTube asked Koda to slow down.\(togo) Resting until \(when)."
+        }
+    }
+
+    /// "today at 18:52", "tomorrow at 18:52", or the date for anything further off.
+    private static func dayAndTime(_ date: Date) -> String {
+        let time = date.formatted(date: .omitted, time: .shortened)
+        let calendar = Calendar.current
+        if calendar.isDateInToday(date) { return "today at \(time)" }
+        if calendar.isDateInTomorrow(date) { return "tomorrow at \(time)" }
+        return "\(date.formatted(.dateTime.weekday(.wide).day().month())) at \(time)"
     }
 }
 
