@@ -7,6 +7,8 @@ import SwiftUI
 final class AppSettings {
     enum Theme: String, CaseIterable, Identifiable {
         case system, light, dark, beige, lightGrey, charcoal
+        /// Four warmer charcoals, for a page that leans brown, not blue.
+        case warmGraphite, softUmber, cocoa, emberAsh
 
         var id: Self { self }
         var title: String {
@@ -17,13 +19,17 @@ final class AppSettings {
             case .beige: "Beige"
             case .lightGrey: "Light Grey"
             case .charcoal: "Charcoal"
+            case .warmGraphite: "Warm Graphite"
+            case .softUmber: "Soft Umber"
+            case .cocoa: "Cocoa"
+            case .emberAsh: "Ember Ash"
             }
         }
         var colorScheme: ColorScheme? {
             switch self {
             case .system: nil
             case .light, .beige, .lightGrey: .light
-            case .dark, .charcoal: .dark
+            case .dark, .charcoal, .warmGraphite, .softUmber, .cocoa, .emberAsh: .dark
             }
         }
         /// The page colour of a tinted theme; the others use the system's own.
@@ -32,6 +38,10 @@ final class AppSettings {
             case .beige: Color(red: 0.957, green: 0.933, blue: 0.882)
             case .lightGrey: Color(red: 0.914, green: 0.914, blue: 0.925)
             case .charcoal: Color(red: 0.118, green: 0.122, blue: 0.133)
+            case .warmGraphite: Color(red: 0.129, green: 0.122, blue: 0.118)  // #211F1E
+            case .softUmber: Color(red: 0.141, green: 0.122, blue: 0.106)     // #241F1B
+            case .cocoa: Color(red: 0.165, green: 0.141, blue: 0.125)         // #2A2420
+            case .emberAsh: Color(red: 0.122, green: 0.106, blue: 0.098)      // #1F1B19
             case .system, .light, .dark: nil
             }
         }
