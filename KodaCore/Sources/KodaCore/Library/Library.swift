@@ -62,10 +62,10 @@ public final class Library {
     public private(set) var directory: URL?
     private var file: URL? { directory?.appending(path: "library.json") }
     private var historyFile: URL? { directory?.appending(path: "history.json") }
-    private static let recentLimit = 200
-    private static let searchLimit = 20
-    static let watchedLimit = 200
-    static let historyLimit = 3000
+    nonisolated static let recentLimit = 200
+    nonisolated static let searchLimit = 20
+    nonisolated static let watchedLimit = 200
+    nonisolated static let historyLimit = 3000
     /// Listening time arrives every few seconds; it is written with the next change or `flush()`.
     @ObservationIgnored private var hasUnsavedListening = false
     @ObservationIgnored private var pendingLibrary = false
@@ -807,6 +807,20 @@ public final class Library {
         snapshot.subscriptionsSeen = subscriptionsSeen
         snapshot.savedDates = savedDates
         return snapshot
+    }
+
+    // MARK: iCloud sync
+
+    /// Everything `LibrarySync` merges, as the library holds it now.
+    var syncState: SyncMerge.State { SyncMerge.State(snapshot: snapshot(), history: history) }
+
+    /// Take the state a merge produced. It goes nowhere else: `onChange` is for the listener's own
+    /// likes and saves, and these came from another device.
+    func adopt(_ merged: SyncMerge.State) {
+        apply(merged.snapshot)
+        history = merged.history
+        save()
+        saveHistory()
     }
 
     // MARK: Backup

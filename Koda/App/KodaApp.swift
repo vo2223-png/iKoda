@@ -42,6 +42,8 @@ struct KodaApp: App {
         .onChange(of: scenePhase) { _, phase in
             // The queue and position survive the app being closed from the switcher.
             if phase != .active { model.saveState() }
+            // What was done here goes to the other devices as the app is left, and theirs comes in as it is opened.
+            model.syncSoon()
             if phase == .active {
                 model.lastFM.syncSoon()
                 model.accountsBecameActive()

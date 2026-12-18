@@ -1,0 +1,124 @@
+import KodaCore
+import SwiftUI
+
+/// iCloud sync of a profile's library between the listener's devices: which profiles have it on, when it
+/// runs, and the lines Settings shows about it. The merging itself is `LibrarySync` in KodaCore.
+extension AppModel {
+    nonisolated private static let syncProfilesKey = "koda.sync.profiles"
+    private static let syncInterval: Duration = .seconds(90)
+
+    nonisolated static func savedSyncProfiles() -> Set<UUID> {
+        Set((UserDefaults.standard.stringArray(forKey: syncProfilesKey) ?? []).compactMap(UUID.init))
+    }
+
+    /// Names this device's file in the synced folder. Kept in a file left out of device backups, not in
+    /// the defaults, so restoring a backup onto a new iPad doesn't give it the phone's name.
+    static func syncDeviceID(in directory: URL) -> String {
+        var file = directory.appending(path: "sync-device-id")
+        if let id = try? String(contentsOf: file, encoding: .utf8), !id.isEmpty { return id }
+        let id = UUID().uuidString
+        try? id.write(to: file, atomically: true, encoding: .utf8)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? file.setResourceValues(values)
+        return id
+    }
+
+    var syncsWithICloud: Bool { syncedProfiles.contains(roster.activeID) }
+
+    func setSyncsWithICloud(_ on: Bool) {
+        if on { syncedProfiles.insert(roster.activeID) } else { syncedProfiles.remove(roster.activeID) }
+        UserDefaults.standard.set(syncedProfiles.map(\.uuidString), forKey: Self.syncProfilesKey)
+        if on {
+            syncSoon()
+        } else {
+            sync.reset()
+            if syncedProfiles.isEmpty {
+                syncLoop?.cancel()
+                syncLoop = nil
+            }
+        }
+    }
+
+    /// Sync now, and keep syncing every minute or so while the app is open. Called as the app is
+    /// opened and left, and when a profile is switched to.
+    func syncSoon() {
+        guard syncsWithICloud else { return }
+        if syncLoop == nil {
+            syncLoop = Task { [weak self] in
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: Self.syncInterval)
+                    await self?.syncOnce()
+                }
+            }
+        }
+        Task { await syncOnce() }
+    }
+
+    private func syncOnce() async {
+        guard syncsWithICloud else { return }
+        let profile = roster.active
+        // A signed-in profile is the same on every device by its account; the others share one folder.
+        let key = profile.datasyncId.map { "account-" + $0 } ?? "device"
+        guard let folder = await LibrarySync.iCloudFolder(key: key) else {
+            sync.setUnavailable("iCloud isn't available. Sign in to iCloud in Settings and allow Koda in iCloud Drive.")
+            return
+        }
+        guard roster.activeID == profile.id else { return }
+        await sync.sync(in: folder)
+    }
+}
+
+extension LibrarySync.Status {
+    var line: String {
+        switch self {
+        case .idle: "Waiting to sync."
+        case .syncing: "Syncing…"
+        case .synced(let date): "Synced \(date.formatted(.relative(presentation: .named)))."
+        case .unavailable(let reason): reason
+        }
+    }
+}
+
+/// The switch and what it says, for the iPhone's Back Up and Restore screen.
+struct ICloudSyncSection: View {
+    @Environment(AppModel.self) private var app
+    @State private var confirmingUndo = false
+    @State private var failure: String?
+
+    var body: some View {
+        Section {
+            Toggle(isOn: Binding(get: { app.syncsWithICloud }, set: { app.setSyncsWithICloud($0) })) {
+                Label("Sync with iCloud", systemImage: "icloud")
+            }
+            if app.syncsWithICloud {
+                Text(app.sync.status.line)
+                    .foregroundStyle(.secondary)
+            }
+            if app.sync.hasBackup {
+                Button("Undo First Sync…", role: .destructive) { confirmingUndo = true }
+            }
+        } footer: {
+            Text(ICloudSyncSection.explanation)
+        }
+        .confirmationDialog("Put your library back as it was before iCloud sync?", isPresented: $confirmingUndo, titleVisibility: .visible) {
+            Button("Restore Library", role: .destructive) { undo() }
+        } message: {
+            Text("Everything added since is lost on this device, and sync turns off for this profile.")
+        }
+        .alert(failure ?? "", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
+            Button("OK", role: .cancel) {}
+        }
+    }
+
+    private func undo() {
+        do {
+            app.setSyncsWithICloud(false)
+            try app.sync.restoreBackup()
+        } catch {
+            failure = error.localizedDescription
+        }
+    }
+
+    static let explanation = "Keeps this profile's library the same on your iPhone, iPad and Mac: likes, saved albums and playlists, playlists you made, history, watched videos, saved moments and what you asked not to see. Removing something on one removes it on the others. The library is first saved on this device, and Undo First Sync puts it back. Summaries and transcripts stay on each device."
+}

@@ -34,6 +34,12 @@ final class AppModel {
     let chapterDigests = ChapterDigests()
     /// The API keys and model lists of the cloud AI providers (Koda/VUNO/AIAccess.swift).
     let ai: AIAccess
+    /// Keeps the active profile's library the same on the listener's other devices, through iCloud
+    /// (Koda/VUNO/ICloudSync.swift).
+    let sync: LibrarySync
+    /// The profiles iCloud sync is turned on for; each is its own choice.
+    var syncedProfiles = AppModel.savedSyncProfiles()
+    @ObservationIgnored var syncLoop: Task<Void, Never>?
     /// The playing song on Discord; the Mac only, where the Discord app takes it from Koda directly.
     let discord: DiscordPresence?
 
@@ -191,6 +197,7 @@ final class AppModel {
         Self.adoptLegacyKeychain(keychain, directory: directory, profiles: roster.profiles.map(\.id))
         profilePhotos = ProfilePhotos(roster: roster)
         library = Library(directory: roster.folder(for: roster.activeID))
+        sync = LibrarySync(library: library, deviceID: Self.syncDeviceID(in: directory))
         home = HomeModel(profile: roster.activeID)
         sleepTimer = SleepTimer(player: player)
         let settings = settings
@@ -303,6 +310,8 @@ final class AppModel {
         home = HomeModel(profile: id)
         roster.setActive(id)
         moveSession(from: leaving, to: profile)
+        sync.reset()
+        syncSoon()
     }
 
     /// Delete a profile and what it keeps on this device; another takes over if it was active.

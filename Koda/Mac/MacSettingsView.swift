@@ -924,6 +924,40 @@ private struct MacStoragePane: View {
     }
 }
 
+private struct MacICloudSyncGroup: View {
+    @Environment(AppModel.self) private var app
+    @State private var confirmingUndo = false
+    @State private var failure: String?
+
+    var body: some View {
+        MacSettingsGroup(title: "iCloud", footer: ICloudSyncSection.explanation) {
+            MacSettingsToggle(title: "Sync with iCloud",
+                              detail: app.syncsWithICloud ? app.sync.status.line : "Keep this profile's library the same on your other devices.",
+                              isOn: Binding(get: { app.syncsWithICloud }, set: { app.setSyncsWithICloud($0) }))
+            if app.sync.hasBackup {
+                MacSettingsRow(title: "Undo first sync", detail: "Put the library back as it was before iCloud sync.") {
+                    Button("Undo…", role: .destructive) { confirmingUndo = true }
+                }
+            }
+        }
+        .confirmationDialog("Put your library back as it was before iCloud sync?", isPresented: $confirmingUndo, titleVisibility: .visible) {
+            Button("Restore Library", role: .destructive) {
+                do {
+                    app.setSyncsWithICloud(false)
+                    try app.sync.restoreBackup()
+                } catch {
+                    failure = error.localizedDescription
+                }
+            }
+        } message: {
+            Text("Everything added since is lost on this Mac, and sync turns off for this profile.")
+        }
+        .alert(failure ?? "", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
+            Button("OK", role: .cancel) {}
+        }
+    }
+}
+
 private struct MacBackupPane: View {
     @Environment(Library.self) private var library
     @State private var exportDocument: LibraryBackupDocument?
@@ -934,7 +968,8 @@ private struct MacBackupPane: View {
     @State private var outcome: String?
 
     var body: some View {
-        MacSettingsGroup(footer: "A backup holds liked songs, your playlists, saved albums, playlists and artists, history, stats and lyric timings. Last.fm sign-in isn't included.") {
+        MacICloudSyncGroup()
+        MacSettingsGroup(title: "Back Up", footer: "A backup holds liked songs, your playlists, saved albums, playlists and artists, history, stats and lyric timings. Last.fm sign-in isn't included.") {
             MacSettingsRow(title: "Back up library", detail: "Save everything to one file.") {
                 Button("Back Up…") {
                     if let data = library.backupData() { exportDocument = LibraryBackupDocument(data: data) }

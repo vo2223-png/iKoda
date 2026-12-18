@@ -294,7 +294,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Your Data")
                 } footer: {
-                    Text("Your library, history and stats stay on this iPhone.")
+                    Text("Your library, history and stats stay on this iPhone, unless you turn on iCloud sync in Back Up and Restore.")
                 }
 
                 Section {
@@ -665,6 +665,7 @@ struct BackupSettingsView: View {
 
     var body: some View {
         Form {
+            ICloudSyncSection()
             Section {
                 Button {
                     if let data = library.backupData() { exportDocument = LibraryBackupDocument(data: data) }
