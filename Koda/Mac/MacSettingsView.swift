@@ -654,7 +654,7 @@ private struct MacAppearancePane: View {
                     ForEach(AppSettings.Theme.allCases) { Text($0.title).tag($0) }
                 }
                 .labelsHidden()
-                .pickerStyle(.segmented)
+                .pickerStyle(.menu)
                 .fixedSize()
             }
             MacSettingsRow(title: "Accent color",
