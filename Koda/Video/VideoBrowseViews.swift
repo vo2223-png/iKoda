@@ -457,12 +457,13 @@ private struct SavedPlaylistCard: View {
 /// to jump, a tick for each letter and the letter large in the middle while the finger is down.
 private struct ChannelDirectory<Cell: View>: View {
     let channels: [ChannelRef]
+    let favorites: [String]
     @ViewBuilder let cell: (ChannelRef) -> Cell
     @State private var active: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let groups = ChannelRef.alphabetical(channels)
+        let groups = ChannelRef.directory(channels, favorites: favorites)
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 12, alignment: .top)], spacing: 20, pinnedViews: [.sectionHeaders]) {
@@ -489,8 +490,13 @@ private struct ChannelDirectory<Cell: View>: View {
         }
         .overlay {
             if let active {
-                Text(active)
-                    .font(.system(size: 56, weight: .bold, design: .rounded))
+                Group {
+                    if active == ChannelRef.favoritesLetter {
+                        Image(systemName: "star.fill").font(.system(size: 44))
+                    } else {
+                        Text(active).font(.system(size: 56, weight: .bold, design: .rounded))
+                    }
+                }
                     .frame(width: 104, height: 104)
                     .background(.regularMaterial, in: .rect(cornerRadius: 24, style: .continuous))
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.9)))
@@ -508,7 +514,13 @@ private struct LetterPill: View {
     let letter: String
 
     var body: some View {
-        Text(letter)
+        Group {
+            if letter == ChannelRef.favoritesLetter {
+                Label("Favorites", systemImage: "star.fill").labelStyle(.titleAndIcon)
+            } else {
+                Text(letter)
+            }
+        }
             .font(.scaled(.subheadline).weight(.bold))
             .frame(minWidth: 18)
             .padding(.horizontal, 12)
@@ -532,10 +544,15 @@ private struct LetterIndex: View {
     var body: some View {
         VStack(spacing: 0) {
             ForEach(letters, id: \.self) { letter in
-                Text(letter)
-                    .font(.caption2.weight(.semibold))
-                    .minimumScaleFactor(0.6)
-                    .frame(width: 20, height: row)
+                Group {
+                    if letter == ChannelRef.favoritesLetter {
+                        Image(systemName: "star.fill").font(.system(size: 9))
+                    } else {
+                        Text(letter).minimumScaleFactor(0.6)
+                    }
+                }
+                .font(.caption2.weight(.semibold))
+                .frame(width: 20, height: row)
             }
         }
         .foregroundStyle(.tint)
@@ -568,6 +585,7 @@ private struct ChannelPress: ButtonStyle {
 
 struct SubscribedChannelsView: View {
     @Environment(AppModel.self) private var app
+    @Environment(Library.self) private var library
 
     var body: some View {
         Group {
@@ -577,7 +595,7 @@ struct SubscribedChannelsView: View {
                         MacPageTitle(title: "Channels")
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 130, maximum: 160), spacing: 20, alignment: .top)], spacing: 24,
                                   pinnedViews: [.sectionHeaders]) {
-                            ForEach(ChannelRef.alphabetical(channels)) { group in
+                            ForEach(ChannelRef.directory(channels, favorites: library.favoriteChannels)) { group in
                                 Section {
                                     ForEach(group.channels, id: \.self) { cell($0) }
                                 } header: {
@@ -588,7 +606,7 @@ struct SubscribedChannelsView: View {
                         .padding(.horizontal, VideoMetrics.side)
                     }
                 } else {
-                    ChannelDirectory(channels: channels) { cell($0, avatar: 76) }
+                    ChannelDirectory(channels: channels, favorites: library.favoriteChannels) { cell($0, avatar: 76) }
                         .pullToRefresh {
                             await app.music.clearPageCache()
                             await app.loadSubscribedChannels()
@@ -602,6 +620,7 @@ struct SubscribedChannelsView: View {
             }
         }
         .navigationTitle("Channels")
+        .sensoryFeedback(.success, trigger: library.favoriteChannels)
         .task { if app.subscribedChannels == nil { await app.loadSubscribedChannels() } }
     }
 
@@ -621,6 +640,8 @@ struct SubscribedChannelsView: View {
                 .contentShape(.rect)
             }
             .buttonStyle(ChannelPress())
+            .contextMenu { FavoriteChannelButton(id: id) }
+            .accessibilityValue(library.isFavoriteChannel(id) ? "Favorite" : "")
         }
     }
 }

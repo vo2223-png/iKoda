@@ -67,6 +67,21 @@ public struct ChannelRef: Hashable, Codable, Sendable {
         }
     }
 
+    /// The letter that stands for the favorites group in `directory`.
+    public static let favoritesLetter = "★"
+
+    /// What the Channels page lists: the starred channels first, A to Z, as a group of their own, then
+    /// the rest under their letters. A starred channel is listed once, in the favorites.
+    public static func directory(_ channels: [ChannelRef], favorites: [String]) -> [ChannelLetterGroup] {
+        let starred = Set(favorites)
+        let (stars, rest) = channels.reduce(into: ([ChannelRef](), [ChannelRef]())) { result, channel in
+            if let id = channel.id, starred.contains(id) { result.0.append(channel) } else { result.1.append(channel) }
+        }
+        let head = stars.isEmpty ? [] : [ChannelLetterGroup(letter: favoritesLetter,
+            channels: stars.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending })]
+        return head + alphabetical(rest)
+    }
+
     /// Subscribed channels, those that posted most recently first: in the order they first appear
     /// in the subscriptions feed (newest uploads first), then the rest as given. YouTube's own list
     /// (the guide) is alphabetical, with no dates.

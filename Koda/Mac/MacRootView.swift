@@ -421,9 +421,13 @@ struct MacRootView: View {
         if signedIn, let channels = model.subscribedChannels, !channels.isEmpty {
             Section("Channels", isExpanded: $channelsExpanded) {
                 // Those that posted lately, as YouTube's own sidebar shows them; All Channels is A to Z.
-                ForEach((model.channelsByUpload.isEmpty ? channels : model.channelsByUpload).prefix(12), id: \.id) { channel in
+                // Starred ones lead, in that same order.
+                let recent = model.channelsByUpload.isEmpty ? channels : model.channelsByUpload
+                let starred = recent.filter { library.isFavoriteChannel($0.id) }
+                ForEach((starred + recent.filter { !library.isFavoriteChannel($0.id) }).prefix(12), id: \.id) { channel in
                     if let id = channel.id {
-                        sidebarRow(channel.name, "person.crop.circle", .channel(id), avatar: channel.avatar)
+                        sidebarRow(channel.name, library.isFavoriteChannel(id) ? "star.circle" : "person.crop.circle", .channel(id), avatar: channel.avatar)
+                            .contextMenu { FavoriteChannelButton(id: id) }
                     }
                 }
                 if channels.count > 12 {

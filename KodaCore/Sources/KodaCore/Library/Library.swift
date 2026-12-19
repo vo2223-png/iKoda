@@ -45,6 +45,8 @@ public final class Library {
     public internal(set) var smartLists: [SmartList] = []
     /// Watch Later videos set aside, newest first.
     public internal(set) var setAside: [SetAsideVideo] = []
+    /// Channels the listener starred, by id, newest first; they lead the Channels page.
+    public internal(set) var favoriteChannels: [String] = []
     /// The videos the Subscriptions feed held when it was last left, newest first; nil until it has been.
     public private(set) var subscriptionsSeen: [String]?
     /// What the listener pinned to the top of Library, in the order pinned.
@@ -683,6 +685,7 @@ public final class Library {
         var videoPlaylists: [VideoPlaylist] = []
         var smartLists: [SmartList] = []
         var setAside: [SetAsideVideo] = []
+        var favoriteChannels: [String] = []
 
         init() {}
 
@@ -712,6 +715,7 @@ public final class Library {
             videoPlaylists = try c.decodeIfPresent([VideoPlaylist].self, forKey: .videoPlaylists) ?? []
             smartLists = try c.decodeIfPresent([SmartList].self, forKey: .smartLists) ?? []
             setAside = try c.decodeIfPresent([SetAsideVideo].self, forKey: .setAside) ?? []
+            favoriteChannels = try c.decodeIfPresent([String].self, forKey: .favoriteChannels) ?? []
         }
     }
 
@@ -749,6 +753,7 @@ public final class Library {
         videoPlaylists = snapshot.videoPlaylists
         smartLists = snapshot.smartLists
         setAside = snapshot.setAside
+        favoriteChannels = snapshot.favoriteChannels
     }
 
     /// Write the library a moment later, off the main thread, and only its newest state: with
@@ -831,6 +836,7 @@ public final class Library {
         snapshot.videoPlaylists = videoPlaylists
         snapshot.smartLists = smartLists
         snapshot.setAside = setAside
+        snapshot.favoriteChannels = favoriteChannels
         snapshot.savedDates = savedDates
         return snapshot
     }

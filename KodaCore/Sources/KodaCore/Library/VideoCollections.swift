@@ -191,6 +191,20 @@ extension Library {
         save()
     }
 
+    // MARK: Favorite channels
+
+    public func isFavoriteChannel(_ id: String?) -> Bool { id.map(favoriteChannels.contains) ?? false }
+
+    /// Star a channel, or take the star off.
+    public func toggleFavoriteChannel(_ id: String) {
+        if let index = favoriteChannels.firstIndex(of: id) {
+            favoriteChannels.remove(at: index)
+        } else {
+            favoriteChannels.insert(id, at: 0)
+        }
+        save()
+    }
+
     // MARK: Smart lists
 
     /// Adds a list, or replaces the one with its id.

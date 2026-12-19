@@ -41,6 +41,25 @@ private func at(_ minutes: Double) -> Date { Date(timeIntervalSince1970: 1_800_0
         #expect(library.videoPlaylists.isEmpty)
     }
 
+    @Test func starredChannelsLeadTheDirectoryOnceAndAreListedAToZ() throws {
+        let library = try library()
+        let channels = ["Zed", "Alpha", "Bravo", "Mike"].map { ChannelRef(id: "id-" + $0, name: $0) } + [ChannelRef(id: nil, name: "No Link")]
+        #expect(ChannelRef.directory(channels, favorites: []).first?.letter == "A")
+
+        library.toggleFavoriteChannel("id-Zed")
+        library.toggleFavoriteChannel("id-Bravo")
+        #expect(library.isFavoriteChannel("id-Zed"))
+        #expect(!library.isFavoriteChannel(nil))
+        let groups = ChannelRef.directory(channels, favorites: library.favoriteChannels)
+        #expect(groups.map(\.letter) == [ChannelRef.favoritesLetter, "A", "M", "N"])
+        #expect(groups[0].channels.map(\.name) == ["Bravo", "Zed"])
+        #expect(groups.dropFirst().flatMap(\.channels).map(\.name) == ["Alpha", "Mike", "No Link"])
+
+        library.toggleFavoriteChannel("id-Zed")
+        #expect(!library.isFavoriteChannel("id-Zed"))
+        #expect(ChannelRef.directory(channels, favorites: ["gone"]).first?.letter == "A")
+    }
+
     @Test func aVideoSetAsideComesBackWhenRestored() throws {
         let library = try library()
         library.setAside(video("a"), at: at(1))
@@ -183,6 +202,14 @@ private func at(_ minutes: Double) -> Date { Date(timeIntervalSince1970: 1_800_0
         #expect(pad.videoPlaylists.map(\.name) == ["Study"])
         #expect(pad.smartLists.map(\.name) == ["Quick"])
         #expect(pad.isSetAside("z"))
+        phone.toggleFavoriteChannel("UC1")
+        await phoneSync.sync(in: folder, now: at(3))
+        await padSync.sync(in: folder, now: at(4))
+        #expect(pad.favoriteChannels == ["UC1"])
+        pad.toggleFavoriteChannel("UC1")
+        await padSync.sync(in: folder, now: at(5))
+        await phoneSync.sync(in: folder, now: at(6))
+        #expect(phone.favoriteChannels.isEmpty)
 
         // The newer edit of a playlist wins; a removal reaches the other device.
         pad.toggle(Video(id: "b", title: "b"), inVideoPlaylist: playlist.id)
