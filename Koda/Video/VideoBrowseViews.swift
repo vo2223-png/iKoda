@@ -125,6 +125,7 @@ struct VideoPlaylistView: View {
     let playlistId: String
     let title: String
     @Environment(AppModel.self) private var app
+    @Environment(Library.self) private var library
     @State private var state: LoadState<VideoPage> = .loading
     @State private var isLoadingMore = false
     @State private var options = DigestListOptions()
@@ -141,6 +142,9 @@ struct VideoPlaylistView: View {
                         Button("Refresh", systemImage: "arrow.clockwise") { Task { await load() } }
                             .labelStyle(.iconOnly)
                             .keyboardShortcut("r", modifiers: .command)
+                        if playlistId == "WL", !library.setAside.isEmpty {
+                            NavigationLink(value: Route.setAside) { Label("Set Aside (\(library.setAside.count))", systemImage: "archivebox") }
+                        }
                         if let page = state.value, !page.videos.isEmpty { digestMenu(page).labelStyle(.iconOnly) }
                     }
                     content
@@ -155,6 +159,9 @@ struct VideoPlaylistView: View {
                     await load()
                 }
                 .toolbar {
+                    if playlistId == "WL", !library.setAside.isEmpty {
+                        ToolbarItem { NavigationLink(value: Route.setAside) { Label("Set Aside", systemImage: "archivebox") } }
+                    }
                     if let page = state.value, !page.videos.isEmpty { ToolbarItem { digestMenu(page) } }
                 }
             }
@@ -240,7 +247,7 @@ struct VideoPlaylistView: View {
 
     /// Watch Later without what was taken out of it here, so a removal shows at once.
     private func shown(_ videos: [Video]) -> [Video] {
-        playlistId == "WL" ? videos.filter { app.watchLater[$0.id] != false } : videos
+        playlistId == "WL" ? videos.filter { app.watchLater[$0.id] != false && !library.isSetAside($0.id) } : videos
     }
 
     /// Everything on Watch Later is in it: its menus offer Remove.
@@ -276,65 +283,137 @@ struct VideoPlaylistView: View {
 /// The playlists the account made or saved on YouTube, each opening like Watch Later does.
 struct SavedVideoPlaylistsView: View {
     @Environment(AppModel.self) private var app
+    @Environment(Library.self) private var library
     @State private var failed = false
+    @State private var deleting: VideoPlaylist?
+
+    private var signedIn: Bool { app.roster.active.isSignedIn && !app.roster.active.isExpired }
 
     var body: some View {
         Group {
-            if let playlists = app.savedVideoPlaylists, !playlists.isEmpty {
-                if Platform.isMac {
-                    MacPage {
-                        MacPageTitle(title: "Playlists", subtitle: "\(playlists.count) on YouTube")
-                        grid(playlists, minimum: 200)
-                    }
-                } else {
-                    ScrollView {
-                        grid(playlists, minimum: 160).padding(.vertical, 12)
-                    }
-                    .pullToRefresh {
-                        await app.music.clearPageCache()
-                        await app.loadSavedVideoPlaylists()
-                    }
+            if Platform.isMac {
+                MacPage {
+                    MacPageTitle(title: "Playlists", subtitle: subtitle) { newButton }
+                    sections(minimum: 200)
                 }
-            } else if app.savedVideoPlaylists == nil, !failed {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if failed {
-                ContentUnavailableView("Couldn't Load Playlists", systemImage: "wifi.exclamationmark",
-                                       description: Text("Check your connection and try again."))
             } else {
-                ContentUnavailableView("No Playlists", systemImage: "list.bullet.rectangle",
-                                       description: Text("Playlists you make or save on YouTube appear here."))
+                ScrollView {
+                    sections(minimum: 160).padding(.vertical, 12)
+                }
+                .pullToRefresh {
+                    guard signedIn else { return }
+                    await app.music.clearPageCache()
+                    await app.loadSavedVideoPlaylists()
+                }
+                .toolbar { ToolbarItem { newButton } }
             }
         }
         .navigationTitle("Playlists")
         .task {
+            guard signedIn else { return }
             await app.loadSavedVideoPlaylists()
             failed = app.savedVideoPlaylists == nil
         }
+        .confirmationDialog("Delete this playlist?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                            titleVisibility: .visible, presenting: deleting) { playlist in
+            Button("Delete “\(playlist.name)”", role: .destructive) { library.deleteVideoPlaylist(playlist.id) }
+        } message: { _ in
+            Text("The videos stay wherever else you saved them.")
+        }
     }
 
-    private func grid(_ playlists: [VideoPlaylistSummary], minimum: CGFloat) -> some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: minimum), spacing: 16, alignment: .top)], spacing: 22) {
-            ForEach(playlists) { playlist in
-                NavigationLink(value: Route.videoPlaylist(id: playlist.id, title: playlist.title)) {
-                    SavedPlaylistCard(playlist: playlist)
+    private var subtitle: String {
+        let made = library.videoPlaylists.count
+        guard signedIn, let saved = app.savedVideoPlaylists else { return "\(made) in Koda" }
+        return "\(made) in Koda · \(saved.count) on YouTube"
+    }
+
+    private var newButton: some View {
+        Button("New Playlist", systemImage: "plus") { app.playlistDraft = PlaylistDraft(video: nil) }
+    }
+
+    private func header(_ title: String) -> some View {
+        Text(title)
+            .font(.scaled(.subheadline).weight(.semibold))
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, VideoMetrics.side)
+    }
+
+    @ViewBuilder
+    private func sections(minimum: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 18) {
+            header("Made in Koda")
+            if library.videoPlaylists.isEmpty {
+                ContentUnavailableView {
+                    Label("No Playlists Yet", systemImage: "text.badge.plus")
+                } description: {
+                    Text("Collect videos from any channel. Open a video's menu and choose Add to Playlist.")
+                } actions: {
+                    Button("New Playlist") { app.playlistDraft = PlaylistDraft(video: nil) }.buttonStyle(.glass)
                 }
-                .buttonStyle(.plain)
+                .frame(maxWidth: .infinity, minHeight: 220)
+            } else {
+                grid(minimum: minimum) {
+                    ForEach(library.videoPlaylists) { playlist in
+                        NavigationLink(value: Route.kodaVideoPlaylist(playlist.id)) {
+                            SavedPlaylistCard(title: playlist.name,
+                                              count: playlist.videos.count == 1 ? "1 video" : "\(playlist.videos.count) videos",
+                                              thumbnail: playlist.videos.first?.thumbnailURL)
+                        }
+                        .buttonStyle(.plain)
+                        .contextMenu {
+                            Button("Delete Playlist…", systemImage: "trash", role: .destructive) { deleting = playlist }
+                        }
+                    }
+                }
             }
+            if signedIn { youTube(minimum: minimum) }
         }
-        .padding(.horizontal, VideoMetrics.side)
+    }
+
+    @ViewBuilder
+    private func youTube(minimum: CGFloat) -> some View {
+        header("On YouTube").padding(.top, 8)
+        if let playlists = app.savedVideoPlaylists, !playlists.isEmpty {
+            grid(minimum: minimum) {
+                ForEach(playlists) { playlist in
+                    NavigationLink(value: Route.videoPlaylist(id: playlist.id, title: playlist.title)) {
+                        SavedPlaylistCard(title: playlist.title, count: playlist.count, thumbnail: playlist.thumbnail?.url)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        } else if app.savedVideoPlaylists == nil, !failed {
+            ProgressView().frame(maxWidth: .infinity, minHeight: 120)
+        } else if failed {
+            ContentUnavailableView("Couldn't Load Playlists", systemImage: "wifi.exclamationmark",
+                                   description: Text("Check your connection and try again."))
+                .frame(maxWidth: .infinity, minHeight: 200)
+        } else {
+            ContentUnavailableView("No Playlists on YouTube", systemImage: "list.bullet.rectangle",
+                                   description: Text("Playlists you make or save on YouTube appear here."))
+                .frame(maxWidth: .infinity, minHeight: 200)
+        }
+    }
+
+    private func grid<Cards: View>(minimum: CGFloat, @ViewBuilder _ cards: () -> Cards) -> some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: minimum), spacing: 16, alignment: .top)], spacing: 22) { cards() }
+            .padding(.horizontal, VideoMetrics.side)
     }
 }
 
 /// A playlist as a card: its first video's frame stacked over two cards behind it, the way a
 /// playlist is drawn on YouTube, with how many videos it holds.
 private struct SavedPlaylistCard: View {
-    let playlist: VideoPlaylistSummary
+    let title: String
+    let count: String?
+    let thumbnail: URL?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             ZStack(alignment: .bottomTrailing) {
                 stack
-                if let count = playlist.count {
+                if let count {
                     Label(count, systemImage: "play.square.stack")
                         .font(.scaled(.caption).weight(.semibold))
                         .padding(.horizontal, 9)
@@ -343,7 +422,7 @@ private struct SavedPlaylistCard: View {
                         .padding(8)
                 }
             }
-            Text(playlist.title)
+            Text(title)
                 .font(.scaled(.subheadline).weight(.semibold))
                 .lineLimit(2)
                 .multilineTextAlignment(.leading)
@@ -352,7 +431,7 @@ private struct SavedPlaylistCard: View {
     }
 
     private var stack: some View {
-        AsyncImage(url: playlist.thumbnail?.url) { image in
+        AsyncImage(url: thumbnail) { image in
             image.resizable().aspectRatio(16 / 9, contentMode: .fill)
         } placeholder: {
             Rectangle().fill(.quaternary)

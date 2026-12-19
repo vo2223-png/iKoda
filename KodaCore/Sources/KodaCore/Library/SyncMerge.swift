@@ -74,6 +74,9 @@ nonisolated struct SyncMerge {
         list("watched", \.snapshot.watched) { $0.id }
         list("moment", \.snapshot.savedMoments, resolve: Self.fillingNote) { $0.id.uuidString }
         list("uplaylist", \.snapshot.userPlaylists, resolve: { $1.modified > $0.modified ? $1 : $0 }) { $0.id.uuidString }
+        list("vplaylist", \.snapshot.videoPlaylists, resolve: { $1.modified > $0.modified ? $1 : $0 }) { $0.id.uuidString }
+        list("smart", \.snapshot.smartLists, front: false, resolve: { $1.modified > $0.modified ? $1 : $0 }) { $0.id.uuidString }
+        list("aside", \.snapshot.setAside) { $0.id }
         list("hsong", \.snapshot.notInterested.songs) { $0.id }
         list("hartist", \.snapshot.notInterested.artists) { $0.id ?? "n:" + $0.name.lowercased() }
         list("hvideo", \.snapshot.notInterested.videos) { $0.id }

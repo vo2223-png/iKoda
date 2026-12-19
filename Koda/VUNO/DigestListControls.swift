@@ -118,6 +118,13 @@ struct DigestFilterBar: View {
                     }
                     .pickerStyle(.menu)
                     .fixedSize()
+                    Picker("Time", selection: $options.filter.maxMinutes) {
+                        Text("Any Time").tag(Int?.none)
+                        Divider()
+                        ForEach([10, 20, 30, 45, 60], id: \.self) { Text("I Have \($0) Minutes").tag(Optional($0)) }
+                    }
+                    .pickerStyle(.menu)
+                    .fixedSize()
                     if !options.filter.isEmpty {
                         Button("Clear Filters") { options.filter = DigestFilter() }.buttonStyle(.borderless)
                     }

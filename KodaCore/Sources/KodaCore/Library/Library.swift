@@ -39,6 +39,12 @@ public final class Library {
     public private(set) var videoProgress: [String: VideoProgress] = [:]
     /// Passages of videos the listener kept, newest first.
     public private(set) var savedMoments: [SavedMoment] = []
+    /// Playlists of videos made here, newest first.
+    public internal(set) var videoPlaylists: [VideoPlaylist] = []
+    /// Saved filters over the videos read, in the order made.
+    public internal(set) var smartLists: [SmartList] = []
+    /// Watch Later videos set aside, newest first.
+    public internal(set) var setAside: [SetAsideVideo] = []
     /// The videos the Subscriptions feed held when it was last left, newest first; nil until it has been.
     public private(set) var subscriptionsSeen: [String]?
     /// What the listener pinned to the top of Library, in the order pinned.
@@ -674,6 +680,9 @@ public final class Library {
         var savedDates: [String: Date] = [:]
         var savedMoments: [SavedMoment] = []
         var subscriptionsSeen: [String]?
+        var videoPlaylists: [VideoPlaylist] = []
+        var smartLists: [SmartList] = []
+        var setAside: [SetAsideVideo] = []
 
         init() {}
 
@@ -700,6 +709,9 @@ public final class Library {
             savedDates = try c.decodeIfPresent([String: Date].self, forKey: .savedDates) ?? [:]
             savedMoments = try c.decodeIfPresent([SavedMoment].self, forKey: .savedMoments) ?? []
             subscriptionsSeen = try c.decodeIfPresent([String].self, forKey: .subscriptionsSeen)
+            videoPlaylists = try c.decodeIfPresent([VideoPlaylist].self, forKey: .videoPlaylists) ?? []
+            smartLists = try c.decodeIfPresent([SmartList].self, forKey: .smartLists) ?? []
+            setAside = try c.decodeIfPresent([SetAsideVideo].self, forKey: .setAside) ?? []
         }
     }
 
@@ -734,12 +746,15 @@ public final class Library {
         savedDates = snapshot.savedDates
         savedMoments = snapshot.savedMoments
         subscriptionsSeen = snapshot.subscriptionsSeen
+        videoPlaylists = snapshot.videoPlaylists
+        smartLists = snapshot.smartLists
+        setAside = snapshot.setAside
     }
 
     /// Write the library a moment later, off the main thread, and only its newest state: with
     /// years of stats it is megabytes of JSON, which used to be encoded on the main thread after
     /// every like and every song.
-    private func save() {
+    func save() {
         hasUnsavedListening = false
         guard let file else { return }
         pendingLibrary = true
@@ -813,6 +828,9 @@ public final class Library {
         snapshot.pins = pins
         snapshot.savedMoments = savedMoments
         snapshot.subscriptionsSeen = subscriptionsSeen
+        snapshot.videoPlaylists = videoPlaylists
+        snapshot.smartLists = smartLists
+        snapshot.setAside = setAside
         snapshot.savedDates = savedDates
         return snapshot
     }

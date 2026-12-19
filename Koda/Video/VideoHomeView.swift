@@ -25,6 +25,9 @@ struct VideoHomeView: View {
             tracksBaseline = true
             seenBaseline = library.subscriptionsSeen
         }
+        .task(id: library.watched.count + library.setAside.count + app.digests.digests.count) {
+            if feed.kind == .home { await app.readVideos.refreshResurfaced(library: library, digests: app.digests.digests) }
+        }
         .onChange(of: scenePhase) { _, phase in if phase != .active { markSeen() } }
         .onChange(of: app.selectedTab) { _, tab in if tab != .subscriptions { markSeen() } }
     }
@@ -60,6 +63,7 @@ struct VideoHomeView: View {
                 if feed.kind == .home, !continueWatching.isEmpty {
                     ContinueWatchingShelf(videos: continueWatching)
                 }
+                if feed.kind == .home { ResurfacedShelf() }
                 feedList(feed)
             }
             .padding(.vertical, 8)
@@ -147,6 +151,7 @@ struct VideoHomeView: View {
             if feed.kind == .home, filter == .all, !continueWatching.isEmpty {
                 ContinueWatchingShelf(videos: continueWatching)
             }
+            if feed.kind == .home, filter == .all { ResurfacedShelf() }
             VideoGrid(model: feed, filter: filter, newIDs: newIDs) { await load(feed) }
         }
         .navigationTitle(feed.kind == .subscriptions ? "Subscriptions" : "Videos")

@@ -90,6 +90,8 @@ struct VideoLibraryView: View {
     @State private var options = DigestListOptions()
     /// The videos to summarize once the listener has confirmed who reads them.
     @State private var confirming: [Video]?
+    @State private var query = ""
+    @State private var editingSmartList: SmartList?
 
     private var signedIn: Bool { !Platform.isMac && app.roster.active.isSignedIn && !app.roster.active.isExpired }
 
@@ -124,26 +126,41 @@ struct VideoLibraryView: View {
                     }
                 }
                 .safeAreaInset(edge: .bottom) { DigestProgressBar() }
+            } else if !query.trimmingCharacters(in: .whitespaces).isEmpty {
+                LibraryVideoSearchResults(query: query)
             } else {
                 List {
-                    if signedIn {
-                        Section {
+                    Section {
+                        if signedIn {
                             NavigationLink(value: Route.videoPlaylist(id: "WL", title: "Watch Later")) {
                                 Label("Watch Later", systemImage: "clock")
                             }
                             NavigationLink(value: Route.videoPlaylist(id: "LL", title: "Liked Videos")) {
                                 Label("Liked Videos", systemImage: "hand.thumbsup")
                             }
-                            NavigationLink(value: Route.savedVideoPlaylists) {
-                                Label("Playlists", systemImage: "list.bullet.rectangle")
-                            }
+                        }
+                        NavigationLink(value: Route.savedVideoPlaylists) {
+                            Label("Playlists", systemImage: "list.bullet.rectangle")
+                                .badge(library.videoPlaylists.count)
+                        }
+                        if signedIn {
                             NavigationLink(value: Route.subscribedChannels) {
                                 Label("Channels", systemImage: "person.2")
+                            }
+                        }
+                    }
+                    .listRowBackground(Color.clear)
+                    .font(.scaled(.body).weight(.medium))
+                    if !library.watched.isEmpty {
+                        Section {
+                            NavigationLink(value: Route.videoInsights) {
+                                Label("Insights", systemImage: "chart.bar")
                             }
                         }
                         .listRowBackground(Color.clear)
                         .font(.scaled(.body).weight(.medium))
                     }
+                    SmartListsSection(editing: $editingSmartList)
                     if !library.savedMoments.isEmpty {
                         Section {
                             NavigationLink(value: Route.savedMoments) {
@@ -216,6 +233,10 @@ struct VideoLibraryView: View {
         .summarizeConfirmation($confirming)
         .digestsLoaded()
         .navigationTitle(Platform.isMac ? "Watched" : "Library")
+        .sheet(item: $editingSmartList) { SmartListEditor(list: $0).appEnvironment(app) }
+        #if os(iOS)
+        .searchable(text: $query, prompt: "Search your videos")
+        #endif
         .confirmationDialog("Clear what you've watched?", isPresented: $confirmsClear, titleVisibility: .visible) {
             Button("Clear Watched", role: .destructive) {
                 for video in library.watched { library.removeWatched(video.id) }

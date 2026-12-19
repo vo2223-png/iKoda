@@ -32,6 +32,14 @@ enum Route: Hashable {
     case subscribedChannels
     /// The playlists the account made or saved on YouTube.
     case savedVideoPlaylists
+    /// A playlist of videos made in Koda.
+    case kodaVideoPlaylist(UUID)
+    /// Watch Later videos put out of the way.
+    case setAside
+    /// The videos a saved filter asks for.
+    case smartList(UUID)
+    /// Where watching time went.
+    case videoInsights
     /// Songs the app put together, such as Your Mix.
     case songList(title: String, subtitle: String?, songs: [Song])
     /// The player, as a page of its own on the Mac, zooming out of the player bar's cover.
@@ -103,6 +111,10 @@ private struct RouteDestinations: ViewModifier {
         case .explore(let topic): ExploreView(topic: topic)
         case .subscribedChannels: SubscribedChannelsView()
         case .savedVideoPlaylists: SavedVideoPlaylistsView()
+        case .kodaVideoPlaylist(let id): KodaVideoPlaylistView(id: id)
+        case .setAside: SetAsideView()
+        case .smartList(let id): SmartListView(id: id)
+        case .videoInsights: VideoInsightsView()
         case .songList(let title, let subtitle, let songs): SongListView(title: title, subtitle: subtitle, songs: songs)
         case .nowPlaying: NowPlayingPage()
         }

@@ -16,13 +16,16 @@ public struct DigestFilter: Equatable, Sendable {
 
     public var topic: String?
     public var length: Length?
+    /// "I have 20 minutes": videos shorter than this.
+    public var maxMinutes: Int?
 
-    public init(topic: String? = nil, length: Length? = nil) {
+    public init(topic: String? = nil, length: Length? = nil, maxMinutes: Int? = nil) {
         self.topic = topic
         self.length = length
+        self.maxMinutes = maxMinutes
     }
 
-    public var isEmpty: Bool { topic == nil && length == nil }
+    public var isEmpty: Bool { topic == nil && length == nil && maxMinutes == nil }
 
     /// A video with no summary has no topic, so a topic leaves it out; a live stream or one of
     /// unknown length has no length to match.
@@ -30,6 +33,9 @@ public struct DigestFilter: Equatable, Sendable {
         if let topic, digest?.topic != topic { return false }
         if let length {
             guard !video.isLive, let duration = video.duration, length.contains(duration) else { return false }
+        }
+        if let maxMinutes {
+            guard !video.isLive, let duration = video.duration, duration < TimeInterval(maxMinutes * 60) else { return false }
         }
         return true
     }

@@ -111,6 +111,18 @@ public enum TranscriptIndex {
         return ids
     }
 
+    /// Every kept video with when it was first kept, newest first.
+    public static func kept(in directory: URL) -> [(video: Video, added: Date)] {
+        guard let db = Database(in: directory, create: false) else { return [] }
+        var kept: [(video: Video, added: Date)] = []
+        db.query("SELECT data, added FROM video ORDER BY added DESC", []) { row in
+            if let video = try? JSONDecoder().decode(Video.self, from: row.data(0)) {
+                kept.append((video, Date(timeIntervalSince1970: row.real(1))))
+            }
+        }
+        return kept
+    }
+
     /// A kept video, whatever was said in it.
     public static func video(_ videoId: String, in directory: URL) -> Video? {
         guard let db = Database(in: directory, create: false) else { return nil }

@@ -14,11 +14,17 @@ enum MacSection: Hashable {
     case videos, subscriptions, watched, videoSearch, savedMoments
     /// YouTube: Watch Later or Liked Videos, a subscribed channel, a topic, every channel.
     case videoPlaylist(String), channel(String), explore(ExploreTopic), channels, videoPlaylists
+    /// A playlist of videos made in Koda.
+    case kodaPlaylist(UUID)
+    /// A saved filter over the videos read.
+    case smartList(UUID)
+    /// Where watching time went.
+    case videoInsights
 
     /// Video mode's places: the toolbar's search finds videos while one is open.
     var isVideo: Bool {
         switch self {
-        case .videos, .subscriptions, .watched, .videoSearch, .savedMoments, .videoPlaylist, .channel, .explore, .channels, .videoPlaylists: true
+        case .videos, .subscriptions, .watched, .videoSearch, .savedMoments, .videoPlaylist, .channel, .explore, .channels, .videoPlaylists, .kodaPlaylist, .smartList, .videoInsights: true
         default: false
         }
     }
@@ -37,6 +43,7 @@ struct MacRootView: View {
     @State private var search = SearchModel()
     @State private var videoSearch = VideoSearchModel()
     @FocusState private var searchFocused: Bool
+    @State private var editingSmartList: SmartList?
     /// The namespace the player bar's cover is the zoom source in.
     @Namespace private var playerZoom
     @State private var namingPlaylist = false
@@ -222,6 +229,8 @@ struct MacRootView: View {
             AddProfileView().appEnvironment(model)
         }
         .sheet(item: Binding(get: { model.askRequest }, set: { model.askRequest = $0 })) { VideoAskSheet(request: $0).appEnvironment(model) }
+        .newVideoPlaylistAlert(app: model, library: model.library)
+        .sheet(item: $editingSmartList) { SmartListEditor(list: $0).appEnvironment(model) }
         .sheet(item: Binding(get: { model.libraryAsk }, set: { model.libraryAsk = $0 })) { LibraryAskSheet(request: $0).appEnvironment(model) }
         .sheet(item: Binding(get: { model.onboarding }, set: { model.onboarding = $0 })) { start in
             OnboardingView(start: start, music: model.music, library: model.library).appEnvironment(model)
@@ -388,6 +397,9 @@ struct MacRootView: View {
                 sidebarRow("Search Results", "magnifyingglass", .videoSearch)
             }
             sidebarRow("Watch History", "clock.arrow.circlepath", .watched)
+            if !library.watched.isEmpty {
+                sidebarRow("Insights", "chart.bar", .videoInsights)
+            }
             if !library.savedMoments.isEmpty {
                 sidebarRow("Saved Moments", "bookmark", .savedMoments, count: library.savedMoments.count)
             }
@@ -396,15 +408,15 @@ struct MacRootView: View {
                 sidebarRow("Liked Videos", "hand.thumbsup", .videoPlaylist("LL"))
             }
         }
-        if signedIn, let playlists = model.savedVideoPlaylists, !playlists.isEmpty {
-            Section("Playlists") {
-                ForEach(playlists.prefix(8)) { playlist in
-                    sidebarRow(playlist.title, "list.bullet.rectangle", .videoPlaylist(playlist.id))
-                }
-                if playlists.count > 8 {
-                    sidebarRow("All Playlists", "chevron.down.circle", .videoPlaylists, count: playlists.count)
-                }
+        let saved = signedIn ? model.savedVideoPlaylists ?? [] : []
+        Section("Playlists") {
+            ForEach(library.videoPlaylists.prefix(8)) { playlist in
+                sidebarRow(playlist.name, "text.badge.plus", .kodaPlaylist(playlist.id))
             }
+            ForEach(saved.prefix(8)) { playlist in
+                sidebarRow(playlist.title, "list.bullet.rectangle", .videoPlaylist(playlist.id))
+            }
+            sidebarRow("All Playlists", "chevron.down.circle", .videoPlaylists, count: library.videoPlaylists.count + saved.count)
         }
         if signedIn, let channels = model.subscribedChannels, !channels.isEmpty {
             Section("Channels", isExpanded: $channelsExpanded) {
@@ -417,6 +429,19 @@ struct MacRootView: View {
                 if channels.count > 12 {
                     sidebarRow("All Channels", "chevron.down.circle", .channels, count: channels.count)
                 }
+            }
+        }
+        Section {
+            ForEach(library.smartLists) { list in
+                sidebarRow(list.name, "sparkle.magnifyingglass", .smartList(list.id))
+            }
+        } header: {
+            HStack {
+                Text("Smart Lists")
+                Spacer()
+                Button("New Smart List", systemImage: "plus") { editingSmartList = SmartList(name: "") }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
             }
         }
         Section("Explore", isExpanded: $exploreExpanded) {
@@ -666,6 +691,9 @@ struct MacRootView: View {
         case .explore(let topic): ExploreView(topic: topic).id(topic)
         case .channels: SubscribedChannelsView()
         case .videoPlaylists: SavedVideoPlaylistsView()
+        case .kodaPlaylist(let id): KodaVideoPlaylistView(id: id).id(id)
+        case .smartList(let id): SmartListView(id: id).id(id)
+        case .videoInsights: VideoInsightsView()
         case .videoSearch:
             MacPage {
                 MacPageTitle(title: videoSearch.submitted ?? "Search", subtitle: "YouTube")

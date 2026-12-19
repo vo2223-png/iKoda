@@ -288,6 +288,14 @@ struct KodaShortcuts: AppShortcutsProvider {
             "Like this song in \(.applicationName)",
             "Love this song in \(.applicationName)",
         ], shortTitle: "Like Song", systemImageName: "heart")
+        AppShortcut(intent: SearchMyVideosIntent(), phrases: [
+            "Search my videos in \(.applicationName)",
+            "Find something I watched in \(.applicationName)",
+        ], shortTitle: "Search My Videos", systemImageName: "text.magnifyingglass")
+        AppShortcut(intent: ContinueWatchingIntent(), phrases: [
+            "Continue watching in \(.applicationName)",
+            "Pick up my video in \(.applicationName)",
+        ], shortTitle: "Continue Watching", systemImageName: "play.rectangle")
     }
 }
 

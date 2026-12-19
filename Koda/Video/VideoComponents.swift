@@ -411,6 +411,12 @@ struct VideoMenuItems: View {
             Divider()
         }
         WatchLaterButton(video: video)
+        if library.isSetAside(video.id) {
+            Button("Put Back", systemImage: "arrow.uturn.backward") { withAnimation(.smooth) { library.restore(setAside: video.id) } }
+        } else if app.watchLater[video.id] == true {
+            Button("Set Aside", systemImage: "archivebox") { withAnimation(.smooth) { library.setAside(video) } }
+        }
+        AddToVideoPlaylistMenu(video: video)
         if app.canAskVideos, !video.id.hasPrefix("placeholder") {
             Button("Ask About Video…", systemImage: "apple.intelligence") {
                 app.askRequest = VideoAskRequest(video: video, music: app.music) { [app, video] in app.indexTranscript($0, of: video) }

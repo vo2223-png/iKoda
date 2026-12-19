@@ -83,6 +83,12 @@ final class AppModel {
     var onboarding: OnboardingView.Start?
     /// Ask This Video from a thumbnail's menu, shown as a sheet over the app (Koda/VUNO/AskVideo.swift).
     var askRequest: VideoAskRequest?
+    /// The videos Koda has read, for the smart lists.
+    let readVideos = ReadVideos()
+    /// The library's notes written to a folder.
+    let notesFolder = NotesFolderExport()
+    /// A playlist of videos waiting for its name (see `newVideoPlaylistAlert`).
+    var playlistDraft: PlaylistDraft?
     /// Ask Your Videos from a video search, a sheet over the app (Koda/VUNO/AskLibrary.swift).
     var libraryAsk: LibraryAskRequest?
     /// Signed-in profiles' cookies (see Accounts.swift).

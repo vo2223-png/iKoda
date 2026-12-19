@@ -114,6 +114,10 @@ struct VideoDigestTests {
         #expect(DigestFilter(length: .short).apply(to: all, digests: digests).map(\.id) == ["a", "d"])
         #expect(DigestFilter(topic: "Money", length: .long).apply(to: all, digests: digests).map(\.id) == ["b"])
         #expect(DigestFilter(length: .medium).apply(to: all, digests: digests).isEmpty)
+        // "I have 20 minutes": shorter than that, nothing live, nothing of unknown length.
+        #expect(DigestFilter(maxMinutes: 20).apply(to: all, digests: digests).map(\.id) == ["a", "d"])
+        #expect(DigestFilter(maxMinutes: 60).apply(to: all, digests: digests).map(\.id) == ["a", "b", "d"])
+        #expect(!DigestFilter(maxMinutes: 20).isEmpty)
     }
 
     @Test func videosGroupBySubjectBiggestFirstWithOtherAndUnsummarizedLast() {
