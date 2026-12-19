@@ -42,6 +42,12 @@ public enum VideoNotes {
         if let digest, !digest.summary.isEmpty {
             lines += ["", digest.summary]
             if !digest.topic.isEmpty, digest.topic != "Other" { lines += ["", "Topic: \(digest.topic)"] }
+            if !digest.points.isEmpty {
+                lines += ["", "\(String(repeating: "#", count: level)) Key Points", ""]
+                for point in digest.points {
+                    lines.append("- [\(clock(point.start))](\(link(video, at: point.start))) \(point.text)")
+                }
+            }
         }
         if !chapters.isEmpty {
             let marks = String(repeating: "#", count: level)

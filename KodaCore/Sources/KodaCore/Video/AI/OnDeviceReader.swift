@@ -131,7 +131,7 @@ public struct OnDeviceReader: ReadingModel {
     @Generable struct Digest {
         @Guide(description: "The subject the video belongs to", .anyOf(VideoDigester.topics))
         var topic: String
-        @Guide(description: "What the video says, in one or two short plain sentences that start with its subject")
+        @Guide(description: "What the video says, in as many plain sentences as the instructions ask, starting with its subject")
         var summary: String
     }
 

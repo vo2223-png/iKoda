@@ -62,4 +62,14 @@ import Testing
         let related = TranscriptIndex.related(to: "self", about: "Medieval merchants and trade routes", in: directory)
         #expect(related.map(\.video.id) == ["near"])
     }
+
+    @Test func keyPointsAreLinksToWhereTheyAreMade() {
+        let video = Video(id: "abc", title: "Europe")
+        let digest = VideoDigest(summary: "Rivers shaped Europe.", topic: "History",
+                                 points: [.init(start: 75, text: "Rivers made trade easy."), .init(start: 3725, text: "Borders followed.")])
+        let text = VideoNotes.markdown(video, digest: digest)
+        #expect(text.contains("## Key Points"))
+        #expect(text.contains("- [1:15](https://youtu.be/abc?t=75) Rivers made trade easy."))
+        #expect(text.contains("- [1:02:05](https://youtu.be/abc?t=3725) Borders followed."))
+    }
 }

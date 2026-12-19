@@ -60,6 +60,8 @@ final class VideoDigests {
         let chosen = app.settings.aiProvider
         let model = app.settings.aiModel(for: chosen)
         provider = chosen
+        let detail = app.settings.digestDetail
+        let skipsSponsors = app.settings.skipsSponsors
         failure = nil
         progress = Progress(done: 0, total: videos.count)
         run = Task {
@@ -73,7 +75,10 @@ final class VideoDigests {
                         TranscriptIndex.passages(of: video.id, in: directory)
                     }.value ?? []
                     do {
-                        if !passages.isEmpty, let digest = try await VideoDigester.digest(of: video, passages: passages, reader: reader) {
+                        // The parts SponsorBlock marks as sponsors are not read, when skipping them is on.
+                        let skipped = skipsSponsors ? await Self.sponsorTimes(of: video.id) : []
+                        if !passages.isEmpty, let digest = try await VideoDigester.digest(of: video, passages: passages, reader: reader,
+                                                                                         detail: detail, skipping: skipped) {
                             digests[video.id] = digest
                             let kept = digests
                             await Task.detached { VideoDigestStore.save(kept, in: directory) }.value
@@ -91,6 +96,18 @@ final class VideoDigests {
     }
 
     func stop() { run?.cancel() }
+
+    /// The videos on a list that have a summary to write again, in the detail now chosen.
+    func rewritable(in videos: [Video]) -> [Video] {
+        videos.filter { if case .summary(let digest) = status($0), !digest.summary.isEmpty { true } else { false } }
+    }
+
+    private static func sponsorTimes(of videoId: String) async -> [ClosedRange<TimeInterval>] {
+        let skipped: Set<SponsorSegment.Category> = [.sponsor, .selfpromo, .interaction]
+        return await SponsorBlock.segments(for: videoId)
+            .filter { skipped.contains($0.category) && $0.end >= $0.start }
+            .map { $0.start...$0.end }
+    }
 }
 
 /// Under a video's row: its summary, or what can be done about not having one.
@@ -114,7 +131,7 @@ struct DigestLine: View {
                     // A song, or a video with next to no speech: filed, with nothing to say about it.
                     Label(digest.topic, systemImage: "tag").foregroundStyle(.tertiary)
                 case .summary(let digest):
-                    Text(digest.summary).foregroundStyle(.secondary).lineLimit(3)
+                    Text(digest.summary).foregroundStyle(.secondary).lineLimit(4)
                 case .available:
                     Button("Summarize", systemImage: "sparkles", action: onSummarize)
                         .buttonStyle(.glass)
@@ -144,7 +161,7 @@ struct DigestText: View {
             Text(digest.summary)
                 .font(.scaled(.footnote))
                 .foregroundStyle(.secondary)
-                .lineLimit(3)
+                .lineLimit(4)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
     }

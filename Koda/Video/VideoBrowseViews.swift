@@ -226,6 +226,9 @@ struct VideoPlaylistView: View {
                                 if digests, case .available = app.digests.status(video) {
                                     Button("Summarize", systemImage: "sparkles") { confirming = [video] }
                                 }
+                                if digests, !app.digests.rewritable(in: [video]).isEmpty {
+                                    Button("Rewrite Summary", systemImage: "arrow.triangle.2.circlepath") { confirming = [video] }
+                                }
                             }
                         if digests { DigestLine(video: video) { confirming = [video] } }
                     }

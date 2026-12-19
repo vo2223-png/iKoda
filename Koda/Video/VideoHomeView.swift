@@ -246,6 +246,9 @@ struct VideoCardGrid: View {
                         if let summarize, case .available = app.digests.status(video) {
                             Button("Summarize", systemImage: "sparkles") { summarize(video) }
                         }
+                        if let summarize, !app.digests.rewritable(in: [video]).isEmpty {
+                            Button("Rewrite Summary", systemImage: "arrow.triangle.2.circlepath") { summarize(video) }
+                        }
                         if let remove {
                             Button("Remove from Watched", systemImage: "trash", role: .destructive) { remove(video) }
                         }

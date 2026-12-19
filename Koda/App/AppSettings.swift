@@ -265,6 +265,8 @@ final class AppSettings {
     var aiProvider: AIProvider { didSet { defaults.set(aiProvider.rawValue, forKey: Keys.aiProvider) } }
     /// A summary lists the moments to jump to under it; off, it is the overview alone.
     var showsKeyMoments: Bool { didSet { defaults.set(showsKeyMoments, forKey: Keys.keyMoments) } }
+    /// How much a video's summary in a list says: a short paragraph, or that and its main points.
+    var digestDetail: DigestDetail { didSet { defaults.set(digestDetail.rawValue, forKey: Keys.digestDetail) } }
     private(set) var aiModels: [String: String] { didSet { defaults.set(aiModels, forKey: Keys.aiModels) } }
     var hasSeenOnboarding: Bool { didSet { defaults.set(hasSeenOnboarding, forKey: Keys.onboarding) } }
 
@@ -279,6 +281,7 @@ final class AppSettings {
         static let aiProvider = "koda.ai.provider"
         static let aiModels = "koda.ai.models"
         static let keyMoments = "koda.ai.keyMoments"
+        static let digestDetail = "koda.ai.digestDetail"
         static let animatedBackground = "koda.player.animatedBackground"
         static let animatedArt = "koda.player.animatedArt"
         static let homeCharts = "koda.home.charts"
@@ -328,6 +331,7 @@ final class AppSettings {
         appIcon = d.string(forKey: Keys.appIcon).flatMap(AppIcon.init(rawValue:)) ?? .standard
         aiProvider = d.string(forKey: Keys.aiProvider).flatMap(AIProvider.init(rawValue:)) ?? .apple
         showsKeyMoments = d.object(forKey: Keys.keyMoments) as? Bool ?? false
+        digestDetail = d.string(forKey: Keys.digestDetail).flatMap(DigestDetail.init(rawValue:)) ?? .standard
         aiModels = d.dictionary(forKey: Keys.aiModels) as? [String: String] ?? [:]
         showsChartsOnHome = d.object(forKey: Keys.homeCharts) as? Bool ?? true
         showsMixOnHome = d.object(forKey: Keys.homeMix) as? Bool ?? true
@@ -438,7 +442,7 @@ extension AppSettings {
         Keys.sponsorBlock, Keys.dislikes, Keys.lyricsOrder, Keys.lyricsDisabled, Keys.lyricsMotion, Keys.lyricsSize,
         Keys.lyricsExtra, Keys.backingVocals, Keys.duetSides, Keys.listeningHistory, Keys.searchHistory,
         Keys.skipButtons, Keys.skipInterval, Keys.videoAutoplay, Keys.ambientWatchColor, Keys.spotlightVideos,
-        Keys.aiProvider, Keys.aiModels, Keys.keyMoments,
+        Keys.aiProvider, Keys.aiModels, Keys.keyMoments, Keys.digestDetail,
     ]
 
     /// What of them has been chosen on this device: a setting never touched isn't in the defaults, and isn't here.
@@ -488,5 +492,6 @@ extension AppSettings {
         take(\.aiProvider)
         take(\.aiModels)
         take(\.showsKeyMoments)
+        take(\.digestDetail)
     }
 }

@@ -57,16 +57,24 @@ struct DigestMenu: View {
 
     var body: some View {
         let ready = app.digests.ready(in: videos)
+        let rewritable = app.digests.rewritable(in: videos)
         let shown = options.filter.apply(to: videos, digests: app.digests.digests)
         let asks = app.canAskVideos && !shown.isEmpty
         Menu {
             Picker("Order", selection: $options.order) {
                 ForEach(DigestOrder.allCases) { Text($0.label(original: originalTitle)).tag($0) }
             }
-            if !ready.isEmpty || asks { Divider() }
+            Divider()
+            Picker("Summary Detail", selection: Bindable(app.settings).digestDetail) {
+                ForEach(DigestDetail.allCases) { Text($0.title).tag($0) }
+            }
             if !ready.isEmpty {
                 Button("Summarize \(ready.count) More", systemImage: "sparkles") { confirming = ready }
             }
+            if !rewritable.isEmpty {
+                Button("Rewrite \(rewritable.count) Summaries", systemImage: "arrow.triangle.2.circlepath") { confirming = rewritable }
+            }
+            if asks { Divider() }
             if asks {
                 Button("Ask About \(options.filter.topic ?? scope)…", systemImage: "apple.intelligence") {
                     app.libraryAsk = LibraryAskRequest(question: "", scope: .init(title: options.filter.topic ?? scope, ids: Set(shown.map(\.id))))

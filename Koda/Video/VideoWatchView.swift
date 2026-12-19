@@ -299,6 +299,7 @@ struct VideoWatchView: View {
                 }
                 VideoDescription(page: page)
                     .richLinks(videoId: video.id)
+                VideoSummaryCard(video: shown)
                 if !page.chapters.isEmpty {
                     ChapterList(chapters: page.chapters, video: shown, playback: playback)
                 }

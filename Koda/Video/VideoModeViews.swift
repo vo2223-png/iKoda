@@ -183,6 +183,9 @@ struct VideoLibraryView: View {
                                     if case .available = app.digests.status(video) {
                                         Button("Summarize", systemImage: "sparkles") { confirming = [video] }
                                     }
+                                    if !app.digests.rewritable(in: [video]).isEmpty {
+                                        Button("Rewrite Summary", systemImage: "arrow.triangle.2.circlepath") { confirming = [video] }
+                                    }
                                     Button("Remove from Watched", systemImage: "trash", role: .destructive) {
                                         withAnimation { library.removeWatched(video.id) }
                                     }

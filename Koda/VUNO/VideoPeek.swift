@@ -71,6 +71,13 @@ struct VideoPeek: View {
                     Text(digest.summary)
                         .font(.scaled(.subheadline))
                         .foregroundStyle(.secondary)
+                    if !digest.points.isEmpty {
+                        section("Key points") {
+                            ForEach(digest.points.prefix(4), id: \.start) { point in
+                                row(point.start, point.text)
+                            }
+                        }
+                    }
                 }
                 if !chapterLines.isEmpty {
                     section("Chapters") {
@@ -117,7 +124,7 @@ struct VideoPeek: View {
             Text(text)
                 .font(.scaled(.footnote))
                 .foregroundStyle(.secondary)
-                .lineLimit(2)
+                .lineLimit(3)
         }
     }
 }

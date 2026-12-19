@@ -114,7 +114,7 @@ public struct CloudReader: ReadingModel {
     public func digest(_ prompt: String, instructions: String, topics: [String]) async throws -> DigestDraft {
         let reply: DigestReply = try await json(prompt, instructions: instructions + """
              Reply with only a JSON object: {"topic": "one of \(topics.joined(separator: ", "))", "summary": "what the video says, \
-            in one or two short plain sentences that start with its subject"}.
+            in as many plain sentences as the instructions ask, starting with its subject"}.
             """)
         return DigestDraft(topic: reply.topic ?? "", summary: reply.summary ?? "")
     }
