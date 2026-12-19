@@ -1,11 +1,23 @@
 import KodaCore
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
 
 /// iCloud sync of a profile's library between the listener's devices: which profiles have it on, when it
 /// runs, and the lines Settings shows about it. The merging itself is `LibrarySync` in KodaCore.
 extension AppModel {
     nonisolated private static let syncProfilesKey = "koda.sync.profiles"
     private static let syncInterval: Duration = .seconds(90)
+
+    /// What a video's progress calls this device, so another can say "Continue on iPad".
+    static var deviceName: String {
+        #if os(macOS)
+        "Mac"
+        #else
+        UIDevice.current.model
+        #endif
+    }
 
     nonisolated static func savedSyncProfiles() -> Set<UUID> {
         Set((UserDefaults.standard.stringArray(forKey: syncProfilesKey) ?? []).compactMap(UUID.init))
@@ -55,17 +67,57 @@ extension AppModel {
         Task { await syncOnce() }
     }
 
+    /// A signed-in profile is the same on every device by its account; the others share one folder.
+    private static func syncKey(of profile: KodaProfile) -> String { profile.datasyncId.map { "account-" + $0 } ?? "device" }
+
+    /// Where the transcripts the devices have read are shared, when this profile syncs.
+    func transcriptShareFolder() async -> URL? {
+        guard syncsWithICloud else { return nil }
+        return await LibrarySync.iCloudFolder(key: Self.syncKey(of: roster.active))
+    }
+
     private func syncOnce() async {
         guard syncsWithICloud else { return }
         let profile = roster.active
-        // A signed-in profile is the same on every device by its account; the others share one folder.
-        let key = profile.datasyncId.map { "account-" + $0 } ?? "device"
-        guard let folder = await LibrarySync.iCloudFolder(key: key) else {
+        guard let folder = await LibrarySync.iCloudFolder(key: Self.syncKey(of: profile)) else {
             sync.setUnavailable("iCloud isn't available. Sign in to iCloud in Settings and allow Koda in iCloud Drive.")
             return
         }
         guard roster.activeID == profile.id else { return }
         await sync.sync(in: folder)
+        await syncExtras(in: folder, of: profile.id)
+    }
+
+    /// What is not the library: the text the AI made, the transcripts and the settings.
+    private func syncExtras(in folder: URL, of profile: UUID) async {
+        guard let directory = library.directory else { return }
+        let device = sync.device
+        // The summaries are held in memory while they are made; a merge waits for that to finish.
+        if !digests.isRunning, !chapterDigests.isRunning {
+            let changed = await Task.detached(priority: .utility) { AISync.sync(directory: directory, folder: folder, device: device) }.value
+            if changed, roster.activeID == profile {
+                await digests.load(directory)
+                await chapterDigests.load(directory)
+            }
+        }
+        await Task.detached(priority: .utility) { TranscriptShare.export(from: directory, to: folder, device: device) }.value
+        await syncSettings(device: device)
+    }
+
+    private static let settingsLedgerKey = "koda.sync.settingsLedger"
+
+    /// The settings of a listener are the same for every profile, so they have one folder of their own.
+    private func syncSettings(device: String) async {
+        guard let folder = await LibrarySync.iCloudFolder(key: "settings") else { return }
+        let current = settings.syncValues()
+        let ledger = UserDefaults.standard.data(forKey: Self.settingsLedgerKey).flatMap { try? JSONDecoder().decode(SettingsLedger.self, from: $0) } ?? SettingsLedger()
+        let result = await Task.detached(priority: .utility) {
+            SettingsSync.sync(current: current, ledger: ledger, folder: folder, device: device)
+        }.value
+        // Something changed here while the files were read is left for the next sync, which finds it newer.
+        let now = settings.syncValues()
+        settings.applySynced(result.apply.filter { now[$0.key] == current[$0.key] })
+        if let data = try? JSONEncoder().encode(result.ledger) { UserDefaults.standard.set(data, forKey: Self.settingsLedgerKey) }
     }
 }
 
@@ -95,6 +147,9 @@ struct ICloudSyncSection: View {
                 Text(app.sync.status.line)
                     .foregroundStyle(.secondary)
             }
+            if app.syncsWithICloud {
+                EarlierCopiesMenu(title: "Restore an Earlier Copy…")
+            }
             if app.sync.hasBackup {
                 Button("Undo First Sync…", role: .destructive) { confirmingUndo = true }
             }
@@ -120,5 +175,41 @@ struct ICloudSyncSection: View {
         }
     }
 
-    static let explanation = "Keeps this profile's library the same on your iPhone, iPad and Mac: likes, saved albums and playlists, playlists you made, history, watched videos, saved moments and what you asked not to see. Removing something on one removes it on the others. The library is first saved on this device, and Undo First Sync puts it back. Summaries and transcripts stay on each device."
+    static let explanation = "Keeps this profile the same on your iPhone, iPad and Mac: likes, saved albums and playlists, playlists you made, history, watched videos and where you left them, saved moments and what you asked not to see. The summaries, chapter lines and comment insights come along, and a transcript one device has read is shared, so the others don't read it again. Your theme and most settings follow too, but not ones that suit a single device, like where the player sits. Removing something on one removes it on the others. A copy of the library is kept each day for a week, and Undo First Sync puts it back as it was before the first sync."
+}
+
+/// The daily copies of the library kept while it syncs: pick a day to put the library back as it was.
+/// Sync turns off for the profile, as with Undo First Sync; turning it on again starts as a new device.
+struct EarlierCopiesMenu: View {
+    let title: LocalizedStringKey
+    @Environment(AppModel.self) private var app
+    @State private var copies: [LibrarySync.DatedBackup] = []
+    @State private var restoring: LibrarySync.DatedBackup?
+    @State private var failure: String?
+
+    var body: some View {
+        Menu(title) {
+            ForEach(copies) { copy in
+                Button(copy.date.formatted(.dateTime.weekday(.wide).day().month(.wide))) { restoring = copy }
+            }
+        }
+        .disabled(copies.isEmpty)
+        .task(id: app.sync.status) { copies = app.sync.datedBackups }
+        .confirmationDialog("Put your library back as it was?", isPresented: Binding(get: { restoring != nil }, set: { if !$0 { restoring = nil } }),
+                            titleVisibility: .visible, presenting: restoring) { copy in
+            Button("Restore \(copy.date.formatted(.dateTime.weekday(.wide).day().month(.wide)))", role: .destructive) {
+                do {
+                    app.setSyncsWithICloud(false)
+                    try app.sync.restore(copy)
+                } catch {
+                    failure = error.localizedDescription
+                }
+            }
+        } message: { _ in
+            Text("Everything added since is lost on this device, and sync turns off for this profile.")
+        }
+        .alert(failure ?? "", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
+            Button("OK", role: .cancel) {}
+        }
+    }
 }

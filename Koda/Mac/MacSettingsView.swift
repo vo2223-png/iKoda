@@ -934,6 +934,11 @@ private struct MacICloudSyncGroup: View {
             MacSettingsToggle(title: "Sync with iCloud",
                               detail: app.syncsWithICloud ? app.sync.status.line : "Keep this profile's library the same on your other devices.",
                               isOn: Binding(get: { app.syncsWithICloud }, set: { app.setSyncsWithICloud($0) }))
+            if app.syncsWithICloud {
+                MacSettingsRow(title: "Earlier copies", detail: "Put the library back as it was on a day this week.") {
+                    EarlierCopiesMenu(title: "Restore…")
+                }
+            }
             if app.sync.hasBackup {
                 MacSettingsRow(title: "Undo first sync", detail: "Put the library back as it was before iCloud sync.") {
                     Button("Undo…", role: .destructive) { confirmingUndo = true }

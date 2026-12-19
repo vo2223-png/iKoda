@@ -24,10 +24,55 @@ public final class LibrarySync {
     private let deviceID: String
     private var isRunning = false
 
+    /// This device's name for itself in the synced folder.
+    public var device: String { deviceID }
+
+    /// What this device remembers of its last sync, kept here as the library changes so a thing removed
+    /// and added again before the next sync is told from one that was never removed. Nil until the
+    /// first sync, which makes it.
+    @ObservationIgnored private var ledger: SyncLedger?
+    @ObservationIgnored private var ledgerDirectory: URL?
+    @ObservationIgnored private var noting: Task<Void, Never>?
+
     /// `deviceID` names this device's file; keep it the same from one launch to the next.
     public init(library: Library, deviceID: String) {
         self.library = library
         self.deviceID = deviceID
+        library.onSaved = { [weak self] in self?.noteChange() }
+    }
+
+    /// The ledger of the profile the library holds now, read from its file the first time.
+    private func currentLedger() -> SyncLedger? {
+        guard let directory = library.directory else { return nil }
+        if ledgerDirectory != directory {
+            ledgerDirectory = directory
+            ledger = (try? Data(contentsOf: directory.appending(path: Self.ledgerName))).flatMap { try? JSONDecoder().decode(SyncLedger.self, from: $0) }
+        }
+        return ledger
+    }
+
+    /// The library changed: a moment later, note what was added and removed, so each is stamped when it
+    /// happened and not when the next sync finds it.
+    private func noteChange() {
+        guard noting == nil, status != .idle else { return }
+        noting = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(3))
+            self?.noting = nil
+            self?.noteNow()
+        }
+    }
+
+    func noteNow(now: Date = Date()) {
+        guard !isRunning, status != .idle, let known = currentLedger(), let directory = library.directory else { return }
+        var merge = SyncMerge(local: library.syncState, ledger: known, remotes: [], now: now)
+        merge.stamp()
+        guard merge.ledger != known else { return }
+        ledger = merge.ledger
+        let file = directory.appending(path: Self.ledgerName)
+        let kept = merge.ledger
+        Task.detached(priority: .utility) {
+            if let data = try? JSONEncoder().encode(kept) { try? data.write(to: file, options: .atomic) }
+        }
     }
 
     public func setUnavailable(_ reason: String) { status = .unavailable(reason) }
@@ -42,9 +87,65 @@ public final class LibrarySync {
     public func restoreBackup() throws {
         guard let backupFile, let directory = library.directory else { return }
         try library.restore(from: Data(contentsOf: backupFile))
-        try? FileManager.default.removeItem(at: directory.appending(path: Self.ledgerName))
+        forgetSyncs(in: directory)
         try? FileManager.default.removeItem(at: backupFile)
+    }
+
+    private func forgetSyncs(in directory: URL) {
+        try? FileManager.default.removeItem(at: directory.appending(path: Self.ledgerName))
+        ledger = nil
+        ledgerDirectory = nil
         status = .idle
+    }
+
+    // MARK: Earlier copies
+
+    public struct DatedBackup: Identifiable, Equatable, Sendable {
+        public let date: Date
+        public let url: URL
+        public var id: URL { url }
+    }
+
+    /// A copy of the library is kept each day sync runs, this many days back.
+    static let copiesKept = 7
+
+    private static let dayFormat: DateFormatter = {
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_US_POSIX")
+        format.dateFormat = "yyyy-MM-dd"
+        return format
+    }()
+
+    private var copiesFolder: URL? { library.directory?.appending(path: "Sync Backups") }
+
+    /// The daily copies, newest first.
+    public var datedBackups: [DatedBackup] {
+        guard let folder = copiesFolder else { return [] }
+        let names = ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).filter { $0.hasSuffix(".json") }
+        return names.compactMap { name -> DatedBackup? in
+            Self.dayFormat.date(from: String(name.dropLast(5))).map { DatedBackup(date: $0, url: folder.appending(path: name)) }
+        }.sorted { $0.date > $1.date }
+    }
+
+    /// Put the library back as it was on that day, and forget what was synced, as Undo First Sync does:
+    /// sync is turned off by the caller, and turning it on again starts as a new device would.
+    public func restore(_ copy: DatedBackup) throws {
+        guard let directory = library.directory else { return }
+        try library.restore(from: Data(contentsOf: copy.url))
+        forgetSyncs(in: directory)
+    }
+
+    /// Today's copy, made before the first merge of the day, so a merge gone wrong never costs more than
+    /// a day, and the oldest beyond a week go.
+    private func keepDailyCopy(now: Date) {
+        guard let folder = copiesFolder else { return }
+        let name = Self.dayFormat.string(from: now) + ".json"
+        let file = folder.appending(path: name)
+        if !FileManager.default.fileExists(atPath: file.path), let data = library.backupData(at: now) {
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try? data.write(to: file, options: .atomic)
+        }
+        for old in datedBackups.dropFirst(Self.copiesKept) { try? FileManager.default.removeItem(at: old.url) }
     }
 
     /// Merge with what the other devices wrote in `folder`, then write this device's file there.
@@ -56,12 +157,10 @@ public final class LibrarySync {
         library.flush()
         let device = deviceID
         let ledgerFile = directory.appending(path: Self.ledgerName)
+        let hadLedger = currentLedger() != nil
 
         // The reading is the slow part: other devices' files, which iCloud may still be bringing down.
-        let read = await Task.detached(priority: .utility) { () -> (remotes: [SyncFile], ledger: SyncLedger?) in
-            let ledger = (try? Data(contentsOf: ledgerFile)).flatMap { try? JSONDecoder().decode(SyncLedger.self, from: $0) }
-            return (Self.readRemotes(in: folder, except: device), ledger)
-        }.value
+        let remotes = await Task.detached(priority: .utility) { Self.readRemotes(in: folder, except: device) }.value
 
         // Another profile may have been opened while the files were read; its library is not this one's.
         guard library.directory == directory else {
@@ -69,14 +168,17 @@ public final class LibrarySync {
             return
         }
         // From here to the adoption there is no suspension, so nothing the listener does can fall between.
-        if read.ledger == nil, let backup = library.backupData(at: now) {
+        if !hadLedger, let backup = library.backupData(at: now) {
             let file = directory.appending(path: Self.backupName)
             if !FileManager.default.fileExists(atPath: file.path) { try? backup.write(to: file, options: .atomic) }
         }
-        var merge = SyncMerge(local: library.syncState, ledger: read.ledger ?? SyncLedger(), remotes: read.remotes, now: now)
+        keepDailyCopy(now: now)
+        var merge = SyncMerge(local: library.syncState, ledger: ledger ?? SyncLedger(), remotes: remotes, now: now)
         merge.run()
         library.adopt(merge.state)
         library.flush()
+        ledger = merge.ledger
+        ledgerDirectory = directory
         let file = SyncFile(device: device, written: now, present: merge.ledger.present, gone: merge.ledger.gone,
                             snapshot: merge.state.snapshot, history: merge.state.history)
         let ledger = merge.ledger
@@ -105,37 +207,10 @@ public final class LibrarySync {
     // MARK: Files
 
     nonisolated private static func readRemotes(in folder: URL, except device: String) -> [SyncFile] {
-        let manager = FileManager.default
-        var files: [SyncFile] = []
-        for name in ((try? manager.contentsOfDirectory(atPath: folder.path)) ?? []).sorted() {
-            // A file iCloud has not brought down yet is a ".name.icloud" stand-in: ask for it, read it next time.
-            if name.hasPrefix("."), name.hasSuffix(".icloud") {
-                try? manager.startDownloadingUbiquitousItem(at: folder.appending(path: String(name.dropFirst().dropLast(7))))
-                continue
-            }
-            guard name.hasSuffix(".json"), name != device + ".json" else { continue }
-            let url = folder.appending(path: name)
-            if let status = try? url.resourceValues(forKeys: [.ubiquitousItemDownloadingStatusKey]).ubiquitousItemDownloadingStatus,
-               status != .current {
-                try? manager.startDownloadingUbiquitousItem(at: url)
-                continue
-            }
-            var data: Data?
-            var failure: NSError?
-            NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &failure) { data = try? Data(contentsOf: $0) }
-            if let data, let file = try? JSONDecoder().decode(SyncFile.self, from: data), file.format == 1 { files.append(file) }
-        }
-        return files
+        SyncFolder.read(SyncFile.self, in: folder, except: device).filter { $0.format == 1 }
     }
 
     nonisolated private static func write(_ file: SyncFile, to folder: URL) -> Bool {
-        guard let data = try? JSONEncoder().encode(file) else { return false }
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        var written = false
-        var failure: NSError?
-        NSFileCoordinator().coordinate(writingItemAt: folder.appending(path: file.device + ".json"), options: .forReplacing, error: &failure) {
-            written = (try? data.write(to: $0, options: .atomic)) != nil
-        }
-        return written && failure == nil
+        SyncFolder.write(file, as: file.device, in: folder)
     }
 }

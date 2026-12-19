@@ -427,3 +427,66 @@ private extension Color {
         #endif
     }
 }
+
+// MARK: iCloud sync of settings
+
+extension AppSettings {
+    /// The settings kept the same on every device. A choice that suits one device and not another (how the
+    /// player sits on a phone, a Mac's page width, the cache, the app icon) is left out and stays on it.
+    private static let syncedKeys = [
+        Keys.theme, Keys.accent, Keys.animatedBackground, Keys.animatedArt, Keys.homeCharts, Keys.homeMix,
+        Keys.sponsorBlock, Keys.dislikes, Keys.lyricsOrder, Keys.lyricsDisabled, Keys.lyricsMotion, Keys.lyricsSize,
+        Keys.lyricsExtra, Keys.backingVocals, Keys.duetSides, Keys.listeningHistory, Keys.searchHistory,
+        Keys.skipButtons, Keys.skipInterval, Keys.videoAutoplay, Keys.ambientWatchColor, Keys.spotlightVideos,
+        Keys.aiProvider, Keys.aiModels, Keys.keyMoments,
+    ]
+
+    /// What of them has been chosen on this device: a setting never touched isn't in the defaults, and isn't here.
+    func syncValues() -> [String: SettingValue] {
+        let defaults = UserDefaults.standard
+        return Dictionary(uniqueKeysWithValues: Self.syncedKeys.compactMap { key in
+            SettingValue(defaults.object(forKey: key)).map { (key, $0) }
+        })
+    }
+
+    /// Take what other devices chose: written to the defaults, then read back the way it is at launch,
+    /// so each setting is parsed in the one place that knows its kind.
+    func applySynced(_ values: [String: SettingValue]) {
+        let defaults = UserDefaults.standard
+        var any = false
+        for (key, value) in values where Self.syncedKeys.contains(key) {
+            defaults.set(value.object, forKey: key)
+            any = true
+        }
+        guard any else { return }
+        let fresh = AppSettings()
+        func take<Value: Equatable>(_ path: ReferenceWritableKeyPath<AppSettings, Value>) {
+            if self[keyPath: path] != fresh[keyPath: path] { self[keyPath: path] = fresh[keyPath: path] }
+        }
+        take(\.theme)
+        take(\.accent)
+        take(\.animatesPlayerBackground)
+        take(\.animatedArt)
+        take(\.showsChartsOnHome)
+        take(\.showsMixOnHome)
+        take(\.skipsSponsors)
+        take(\.showsDislikes)
+        take(\.lyricsSourceOrder)
+        take(\.disabledLyricsSources)
+        take(\.lyricsMotion)
+        take(\.lyricsSize)
+        take(\.lyricsExtra)
+        take(\.showsBackingVocals)
+        take(\.duetSides)
+        take(\.savesListeningHistory)
+        take(\.savesSearchHistory)
+        take(\.showsSkipButtons)
+        take(\.skipInterval)
+        take(\.autoplaysVideos)
+        take(\.ambientWatchColor)
+        take(\.spotlightVideos)
+        take(\.aiProvider)
+        take(\.aiModels)
+        take(\.showsKeyMoments)
+    }
+}

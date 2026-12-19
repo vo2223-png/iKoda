@@ -94,7 +94,16 @@ final class TranscriptCrawler {
         let candidates = await gather(app)
         guard !Task.isCancelled else { return }
         let known = await Task.detached(priority: .utility) { TranscriptIndex.indexedIds(in: directory) }.value
-        let pending = candidates.filter { !known.contains($0.id) }
+        var pending = candidates.filter { !known.contains($0.id) }
+        // What another device has read is taken as it is: no request to YouTube, and not counted in the day's.
+        if !pending.isEmpty, let shared = await app.transcriptShareFolder() {
+            let wanted = Set(pending.map(\.id))
+            let device = app.sync.device
+            let taken = await Task.detached(priority: .utility) {
+                TranscriptShare.importShared(wanted, from: shared, except: device, into: directory)
+            }.value
+            pending.removeAll { taken.contains($0.id) }
+        }
         total = pending.count
         state = pending.isEmpty ? .upToDate : .reading
         for video in pending {

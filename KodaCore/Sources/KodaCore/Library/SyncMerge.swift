@@ -16,7 +16,7 @@ nonisolated struct SyncFile: Codable, Sendable {
 /// What this device remembers of its own last sync: when each thing it holds arrived (`present`),
 /// and when each thing it removed went (`gone`). Comparing the library with this is how a removal is
 /// told from something never there, without every like and save having to report itself.
-nonisolated struct SyncLedger: Codable, Sendable {
+nonisolated struct SyncLedger: Codable, Equatable, Sendable {
     var present: [String: Date] = [:]
     var gone: [String: Date] = [:]
 }
@@ -50,7 +50,22 @@ nonisolated struct SyncMerge {
         self.now = now
     }
 
+    /// Only what this device did since it last synced: new things arrived, missing ones were removed.
+    /// Reads no other device, so it can be run as the library changes and not only when it syncs.
+    mutating func stamp() { _ = lists() }
+
     mutating func run() {
+        let plays = lists()
+        trimToLimits()
+        mergeProgress()
+        mergeStats(newPlays: plays)
+        mergeDays()
+        if !plays.isEmpty { rebuildRecent(newPlays: plays) }
+        ledger.gone = ledger.gone.filter { now.timeIntervalSince($0.value) < Self.goneLifetime }
+    }
+
+    /// Every list of things; returns the plays that arrived.
+    private mutating func lists() -> [PlayEvent] {
         list("liked", \.snapshot.liked) { $0.id }
         list("album", \.snapshot.albums) { $0.id }
         list("playlist", \.snapshot.playlists) { $0.id }
@@ -67,20 +82,16 @@ nonisolated struct SyncMerge {
         list("tgenre", \.snapshot.taste.genres) { $0 }
         list("tsong", \.snapshot.taste.songs) { $0.id }
         list("search", \.snapshot.searches, front: false) { $0 }
-        let plays = list("play", \.history) { $0.id.uuidString }
+        return list("play", \.history) { $0.id.uuidString }
+    }
 
+    private mutating func trimToLimits() {
         state.history = Self.newestFirst(state.history, by: \.date, id: \.id.uuidString)
         if state.history.count > Library.historyLimit { state.history.removeLast(state.history.count - Library.historyLimit) }
         if state.snapshot.watched.count > Library.watchedLimit { state.snapshot.watched.removeLast(state.snapshot.watched.count - Library.watchedLimit) }
         if state.snapshot.searches.count > Library.searchLimit { state.snapshot.searches.removeLast(state.snapshot.searches.count - Library.searchLimit) }
         if state.snapshot.taste.artists.count > TasteProfile.maxArtists { state.snapshot.taste.artists.removeLast(state.snapshot.taste.artists.count - TasteProfile.maxArtists) }
         if state.snapshot.taste.songs.count > TasteProfile.maxSongs { state.snapshot.taste.songs.removeLast(state.snapshot.taste.songs.count - TasteProfile.maxSongs) }
-
-        mergeProgress()
-        mergeStats(newPlays: plays)
-        mergeDays()
-        if !plays.isEmpty { rebuildRecent(newPlays: plays) }
-        ledger.gone = ledger.gone.filter { now.timeIntervalSince($0.value) < Self.goneLifetime }
     }
 
     // MARK: A list of things
@@ -158,14 +169,21 @@ nonisolated struct SyncMerge {
 
     // MARK: What is counted, not listed
 
-    /// How far each watched video got: the further one, since nothing says which was later.
+    /// How far each watched video got: where it was left last, when both say when, else the further one.
     private mutating func mergeProgress() {
         let ids = Set(state.snapshot.watched.map(\.id))
         var progress = state.snapshot.videoProgress.filter { ids.contains($0.key) }
         for remote in remotes {
             for (id, theirs) in remote.state.snapshot.videoProgress where ids.contains(id) {
-                if let mine = progress[id], mine.position >= theirs.position { continue }
-                progress[id] = theirs
+                guard let mine = progress[id] else {
+                    progress[id] = theirs
+                    continue
+                }
+                if let ours = mine.updated, let when = theirs.updated {
+                    if when > ours { progress[id] = theirs }
+                } else if theirs.position > mine.position {
+                    progress[id] = theirs
+                }
             }
         }
         state.snapshot.videoProgress = progress

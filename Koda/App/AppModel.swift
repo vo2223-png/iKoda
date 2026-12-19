@@ -197,6 +197,7 @@ final class AppModel {
         Self.adoptLegacyKeychain(keychain, directory: directory, profiles: roster.profiles.map(\.id))
         profilePhotos = ProfilePhotos(roster: roster)
         library = Library(directory: roster.folder(for: roster.activeID))
+        library.deviceName = Self.deviceName
         sync = LibrarySync(library: library, deviceID: Self.syncDeviceID(in: directory))
         home = HomeModel(profile: roster.activeID)
         sleepTimer = SleepTimer(player: player)

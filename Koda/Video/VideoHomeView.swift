@@ -327,12 +327,20 @@ struct RecentlyWatchedShelf: View {
 /// was left.
 struct ContinueWatchingShelf: View {
     let videos: [Video]
+    @Environment(Library.self) private var library
+
+    /// "Continue on iPad" when every video here was left on one other device, else "Continue Watching".
+    private var title: String {
+        let devices = Set(videos.compactMap { library.videoProgress[$0.id]?.device })
+        guard devices.count == 1, let device = devices.first, device != library.deviceName else { return "Continue Watching" }
+        return "Continue on \(device)"
+    }
 
     var body: some View {
         if Platform.isMac {
-            MacShelf(title: "Continue Watching", seeAll: .watched) { cards(width: CGFloat(280).scaled) }
+            MacShelf(title: title, seeAll: .watched) { cards(width: CGFloat(280).scaled) }
         } else {
-            ShelfView(title: "Continue Watching", seeAll: .watched) { cards(width: 240) }
+            ShelfView(title: title, seeAll: .watched) { cards(width: 240) }
         }
     }
 

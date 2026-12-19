@@ -54,6 +54,12 @@ public final class Library {
     /// Told about the listener's own likes and saves, not about ones `mergeAccount` brings in:
     /// for sending them to a signed-in account.
     @ObservationIgnored public var onChange: ((LibraryChange) -> Void)?
+    /// Called after every change to the library or its history, once it has been handed to be written.
+    /// iCloud sync notes what changed from it (`LibrarySync`).
+    @ObservationIgnored public var onSaved: (() -> Void)?
+    /// What this device is called in what it records of itself ("iPhone", "iPad", "Mac"), for telling
+    /// where a video was last watched.
+    @ObservationIgnored public var deviceName: String?
     /// Told when a playlist made here is created, deleted or edited, for keeping its copy on a
     /// signed-in account (`PlaylistSync`).
     @ObservationIgnored public var onPlaylistsChange: (() -> Void)?
@@ -264,8 +270,8 @@ public final class Library {
     /// Where a watched video got to. Only for one in `watched`: the bar belongs to its entry there.
     public func setProgress(_ position: TimeInterval, of duration: TimeInterval, for videoId: String) {
         guard duration > 0, position.isFinite, watched.contains(where: { $0.id == videoId }) else { return }
-        let progress = VideoProgress(position: min(max(0, position), duration), duration: duration)
-        guard videoProgress[videoId] != progress else { return }
+        let progress = VideoProgress(position: min(max(0, position), duration), duration: duration, device: deviceName, updated: Date())
+        if let known = videoProgress[videoId], known.position == progress.position, known.duration == progress.duration { return }
         videoProgress[videoId] = progress
         save()
     }
@@ -749,6 +755,7 @@ public final class Library {
             try? await Task.sleep(for: .milliseconds(500))
             if self?.libraryClock.isNewest(version) == true { self?.pendingLibrary = false }
         }
+        onSaved?()
     }
 
     private func saveHistory() {
@@ -766,6 +773,7 @@ public final class Library {
             try? await Task.sleep(for: .milliseconds(500))
             if self?.historyClock.isNewest(version) == true { self?.pendingHistory = false }
         }
+        onSaved?()
     }
 
     /// Synchronous writes; each bumps its clock so a background write already scheduled for an
@@ -1137,10 +1145,16 @@ public struct SongStats: Hashable, Codable, Sendable {
 public struct VideoProgress: Codable, Sendable, Hashable {
     public var position: TimeInterval
     public var duration: TimeInterval
+    /// Which device it was last watched on, and when: so iCloud sync keeps where it was left last, and the
+    /// shelf can say "Continue on iPad". Nil in what was kept before they were.
+    public var device: String?
+    public var updated: Date?
 
-    public init(position: TimeInterval, duration: TimeInterval) {
+    public init(position: TimeInterval, duration: TimeInterval, device: String? = nil, updated: Date? = nil) {
         self.position = position
         self.duration = duration
+        self.device = device
+        self.updated = updated
     }
 
     public var fraction: Double { duration > 0 ? min(1, max(0, position / duration)) : 0 }
