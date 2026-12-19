@@ -13,12 +13,12 @@ enum MacSection: Hashable {
     /// YouTube: the Home feed, the subscriptions feed, and search results.
     case videos, subscriptions, watched, videoSearch, savedMoments
     /// YouTube: Watch Later or Liked Videos, a subscribed channel, a topic, every channel.
-    case videoPlaylist(String), channel(String), explore(ExploreTopic), channels
+    case videoPlaylist(String), channel(String), explore(ExploreTopic), channels, videoPlaylists
 
     /// Video mode's places: the toolbar's search finds videos while one is open.
     var isVideo: Bool {
         switch self {
-        case .videos, .subscriptions, .watched, .videoSearch, .savedMoments, .videoPlaylist, .channel, .explore, .channels: true
+        case .videos, .subscriptions, .watched, .videoSearch, .savedMoments, .videoPlaylist, .channel, .explore, .channels, .videoPlaylists: true
         default: false
         }
     }
@@ -398,8 +398,11 @@ struct MacRootView: View {
         }
         if signedIn, let playlists = model.savedVideoPlaylists, !playlists.isEmpty {
             Section("Playlists") {
-                ForEach(playlists) { playlist in
+                ForEach(playlists.prefix(8)) { playlist in
                     sidebarRow(playlist.title, "list.bullet.rectangle", .videoPlaylist(playlist.id))
+                }
+                if playlists.count > 8 {
+                    sidebarRow("All Playlists", "chevron.down.circle", .videoPlaylists, count: playlists.count)
                 }
             }
         }
@@ -662,6 +665,7 @@ struct MacRootView: View {
             ChannelView(channelId: id, name: model.subscribedChannels?.first { $0.id == id }?.name ?? "").id(id)
         case .explore(let topic): ExploreView(topic: topic).id(topic)
         case .channels: SubscribedChannelsView()
+        case .videoPlaylists: SavedVideoPlaylistsView()
         case .videoSearch:
             MacPage {
                 MacPageTitle(title: videoSearch.submitted ?? "Search", subtitle: "YouTube")

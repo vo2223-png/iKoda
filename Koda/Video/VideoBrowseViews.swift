@@ -281,21 +281,19 @@ struct SavedVideoPlaylistsView: View {
     var body: some View {
         Group {
             if let playlists = app.savedVideoPlaylists, !playlists.isEmpty {
-                ScrollView {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 160), spacing: 16, alignment: .top)], spacing: 22) {
-                        ForEach(playlists) { playlist in
-                            NavigationLink(value: Route.videoPlaylist(id: playlist.id, title: playlist.title)) {
-                                SavedPlaylistCard(playlist: playlist)
-                            }
-                            .buttonStyle(.plain)
-                        }
+                if Platform.isMac {
+                    MacPage {
+                        MacPageTitle(title: "Playlists", subtitle: "\(playlists.count) on YouTube")
+                        grid(playlists, minimum: 200)
                     }
-                    .padding(.horizontal, VideoMetrics.side)
-                    .padding(.vertical, 12)
-                }
-                .pullToRefresh {
-                    await app.music.clearPageCache()
-                    await app.loadSavedVideoPlaylists()
+                } else {
+                    ScrollView {
+                        grid(playlists, minimum: 160).padding(.vertical, 12)
+                    }
+                    .pullToRefresh {
+                        await app.music.clearPageCache()
+                        await app.loadSavedVideoPlaylists()
+                    }
                 }
             } else if app.savedVideoPlaylists == nil, !failed {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -312,6 +310,18 @@ struct SavedVideoPlaylistsView: View {
             await app.loadSavedVideoPlaylists()
             failed = app.savedVideoPlaylists == nil
         }
+    }
+
+    private func grid(_ playlists: [VideoPlaylistSummary], minimum: CGFloat) -> some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: minimum), spacing: 16, alignment: .top)], spacing: 22) {
+            ForEach(playlists) { playlist in
+                NavigationLink(value: Route.videoPlaylist(id: playlist.id, title: playlist.title)) {
+                    SavedPlaylistCard(playlist: playlist)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, VideoMetrics.side)
     }
 }
 
@@ -381,17 +391,7 @@ private struct ChannelDirectory<Cell: View>: View {
                         Section {
                             ForEach(group.channels, id: \.self) { cell($0) }
                         } header: {
-                            // A small glass pill that floats over the avatars while its group scrolls.
-                            Text(group.letter)
-                                .font(.scaled(.subheadline).weight(.bold))
-                                .frame(minWidth: 18)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 6)
-                                .glassEffect(.regular, in: .capsule)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.vertical, 4)
-                                .id(group.letter)
-                                .accessibilityAddTraits(.isHeader)
+                            LetterPill(letter: group.letter)
                         }
                     }
                 }
@@ -421,6 +421,24 @@ private struct ChannelDirectory<Cell: View>: View {
         }
         .animation(.snappy(duration: 0.15), value: active)
         .sensoryFeedback(.selection, trigger: active)
+    }
+}
+
+/// A small glass pill that floats over the avatars while its group scrolls.
+private struct LetterPill: View {
+    let letter: String
+
+    var body: some View {
+        Text(letter)
+            .font(.scaled(.subheadline).weight(.bold))
+            .frame(minWidth: 18)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .glassEffect(.regular, in: .capsule)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 4)
+            .id(letter)
+            .accessibilityAddTraits(.isHeader)
     }
 }
 
@@ -478,8 +496,15 @@ struct SubscribedChannelsView: View {
                 if Platform.isMac {
                     MacPage {
                         MacPageTitle(title: "Channels")
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 130, maximum: 160), spacing: 20, alignment: .top)], spacing: 24) {
-                            ForEach(channels, id: \.id) { channel in cell(channel) }
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 130, maximum: 160), spacing: 20, alignment: .top)], spacing: 24,
+                                  pinnedViews: [.sectionHeaders]) {
+                            ForEach(ChannelRef.alphabetical(channels)) { group in
+                                Section {
+                                    ForEach(group.channels, id: \.self) { cell($0) }
+                                } header: {
+                                    LetterPill(letter: group.letter)
+                                }
+                            }
                         }
                         .padding(.horizontal, VideoMetrics.side)
                     }
