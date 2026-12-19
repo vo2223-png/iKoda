@@ -65,7 +65,10 @@ struct VideoHomeView: View {
             .padding(.vertical, 8)
         }
         .navigationTitle(feed.kind == .subscriptions ? "Subscriptions" : "Videos")
-        .refreshable { await load(feed) }
+        .pullToRefresh {
+            await app.music.clearPageCache()
+            await load(feed)
+        }
         .task { if feed.needsLoad { await load(feed) } }
         #if os(iOS)
         .toolbar {

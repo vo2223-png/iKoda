@@ -42,7 +42,7 @@ struct LastFMSettingsView: View {
         #endif
         .animation(.smooth, value: lastFM.isConnected)
         .animation(.smooth, value: lastFM.isSigningIn)
-        .refreshable { await lastFM.refresh() }
+        .pullToRefresh { await lastFM.refresh() }
         .task {
             apiKey = lastFM.apiKey
             if lastFM.isConnected, lastFM.isEnabled { await lastFM.refresh() }

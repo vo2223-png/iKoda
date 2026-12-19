@@ -98,7 +98,7 @@ struct LibraryView: View {
         }
         .navigationTitle("Library")
         // A signed-in profile's pull brings in what changed on the account elsewhere.
-        .refreshable { if app.roster.active.isSignedIn { await app.refreshAccount() } }
+        .pullToRefresh { if app.roster.active.isSignedIn { await app.refreshAccount() } }
         #if os(iOS)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {

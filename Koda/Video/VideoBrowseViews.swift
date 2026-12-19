@@ -61,7 +61,10 @@ struct ExploreView: View {
                     VStack(alignment: .leading, spacing: 28) { content }
                         .padding(.vertical, 8)
                 }
-                .refreshable { await load() }
+                .pullToRefresh {
+                    await app.music.clearPageCache()
+                    await load()
+                }
             }
         }
         .navigationTitle(topic.title)
@@ -147,7 +150,10 @@ struct VideoPlaylistView: View {
                     LazyVStack(alignment: .leading, spacing: 14) { content }
                         .padding(.vertical, 8)
                 }
-                .refreshable { await load() }
+                .pullToRefresh {
+                    await app.music.clearPageCache()
+                    await load()
+                }
                 .toolbar {
                     if let page = state.value, !page.videos.isEmpty { ToolbarItem { digestMenu(page) } }
                 }
@@ -284,7 +290,10 @@ struct SavedVideoPlaylistsView: View {
                     .padding(.horizontal, VideoMetrics.side)
                     .padding(.vertical, 12)
                 }
-                .refreshable { await app.loadSavedVideoPlaylists() }
+                .pullToRefresh {
+                    await app.music.clearPageCache()
+                    await app.loadSavedVideoPlaylists()
+                }
             } else if app.savedVideoPlaylists == nil, !failed {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if failed {
@@ -473,7 +482,10 @@ struct SubscribedChannelsView: View {
                     }
                 } else {
                     ChannelDirectory(channels: channels) { cell($0, avatar: 76) }
-                        .refreshable { await app.loadSubscribedChannels() }
+                        .pullToRefresh {
+                            await app.music.clearPageCache()
+                            await app.loadSubscribedChannels()
+                        }
                 }
             } else if app.subscribedChannels == nil {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)

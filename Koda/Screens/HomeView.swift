@@ -360,7 +360,7 @@ struct HomeView: View {
             }
         }
         #endif
-        .refreshable {
+        .pullToRefresh {
             await app.music.clearPageCache()
             await load()
         }

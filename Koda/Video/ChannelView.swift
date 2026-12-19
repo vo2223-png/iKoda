@@ -109,7 +109,7 @@ struct ChannelView: View {
             .navigationBarTitleDisplayMode(.inline)
             #endif
             .revealsTitle(page.channel.name, after: bannerHeight + 60)
-            .refreshable { await model.load(music: app.music, fresh: true) }
+            .pullToRefresh { await model.load(music: app.music, fresh: true) }
         }
     }
 
