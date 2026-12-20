@@ -9,6 +9,16 @@ struct TVSettingsView: View {
         @Bindable var model = model
         NavigationStack {
             List {
+                Section("Profile") {
+                    NavigationLink { TVProfilesView() } label: {
+                        HStack(spacing: 24) {
+                            TVProfileAvatar(profile: model.activeProfile, size: 64)
+                            Text(model.activeProfile.displayName)
+                            Spacer()
+                            if model.roster.profiles.count > 1 { Text("\(model.roster.profiles.count) profiles").foregroundStyle(.secondary) }
+                        }
+                    }
+                }
                 Section {
                     if model.savedProviders.isEmpty {
                         Text("Summaries are written by your own AI provider. Pair with your iPhone below to bring its API key here. Apple Intelligence isn't available on Apple TV.")
@@ -41,10 +51,10 @@ struct TVSettingsView: View {
                 } header: {
                     Text("Your Library")
                 } footer: {
-                    Text("Copies your library, summaries and AI keys from your iPhone over your Wi-Fi. Your YouTube sign-in is never sent.")
+                    Text("Copies the profiles you choose, with their libraries, summaries and AI keys, from your iPhone over your Wi-Fi. A profile's YouTube sign-in comes only if you turn it on there.")
                 }
                 Section("This Apple TV") {
-                    Text("History, summaries and saved moments are kept on this Apple TV, and tvOS may clear them when space runs low. Pairing again brings them back from your iPhone.")
+                    Text("History, summaries and saved moments are kept on this Apple TV, and tvOS may clear them when space runs low. Pairing again brings them back from your iPhone. YouTube sign-ins are kept in the Keychain.")
                         .foregroundStyle(.secondary)
                 }
             }

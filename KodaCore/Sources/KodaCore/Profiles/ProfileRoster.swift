@@ -175,6 +175,9 @@ public final class ProfileRoster {
         return profile
     }
 
+    /// A profile arriving from another device (a pairing): added, or replaced where its id is here.
+    public func adopt(_ profile: KodaProfile) { upsert(profile) }
+
     public func update(_ id: UUID, _ change: (inout KodaProfile) -> Void) {
         guard var profile = profile(id) else { return }
         change(&profile)

@@ -4,8 +4,9 @@ import Network
 import SwiftUI
 
 /// Finds an Apple TV on the same network that is waiting to be paired, shows a code to compare with its
-/// screen, and, once that is confirmed, hands it the library, the summaries and the AI keys. Never
-/// the YouTube sign-in.
+/// screen, and, once that is confirmed and the listener has chosen what it gets, hands it those profiles'
+/// libraries and summaries and the AI keys. A profile's YouTube sign-in goes only if it was turned on for
+/// that profile.
 @MainActor
 @Observable
 final class AppleTVPairer {
@@ -14,6 +15,8 @@ final class AppleTVPairer {
         case connecting(String)
         /// The TV's name and the code to compare with its screen.
         case confirm(String, String)
+        /// The code matched: which profiles the TV is to get, and with or without their sign-ins.
+        case choose(String)
         case sending
         case done(String)
         case failed(String)
@@ -86,22 +89,38 @@ final class AppleTVPairer {
         }
     }
 
-    /// The code is the same on both screens: send what the Apple TV is to have.
-    func send(app: AppModel) {
-        guard let session, let connection else { return }
+    /// The code is the same on both screens: on to choosing what the Apple TV is to have.
+    func codeMatches() {
+        guard session != nil else { return }
+        stage = .choose(tvName)
+    }
+
+    /// Send the chosen profiles, each with its sign-in only if `withSignIn` holds it.
+    func send(app: AppModel, profiles: Set<UUID>, withSignIn: Set<UUID>) {
+        guard let session, let connection, !profiles.isEmpty else { return }
         stage = .sending
         let name = tvName
         working = Task {
             do {
-                let directory = app.library.directory
-                let digests = await Task.detached { directory.map { VideoDigestStore.load(in: $0) } ?? [:] }.value
-                guard let library = app.library.pairingData(device: "iPhone") else { throw PairingCrypto.Failure.cannotOpen }
+                var paired: [PairedProfile] = []
+                for profile in app.roster.profiles where profiles.contains(profile.id) {
+                    let folder = app.roster.folder(for: profile.id)
+                    let digests = await Task.detached { VideoDigestStore.load(in: folder) }.value
+                    // The active profile's library is the live one; the others are read from their folders.
+                    let source = profile.id == app.roster.activeID ? app.library : Library(directory: folder)
+                    guard let library = source.pairingData(device: "iPhone") else { throw PairingCrypto.Failure.cannotOpen }
+                    var cookies: YouTubeCookies?
+                    if withSignIn.contains(profile.id), profile.isSignedIn, !profile.isExpired, case .found(let found) = app.keychain.read(profile.id) {
+                        cookies = found
+                    }
+                    paired.append(PairedProfile(profile: profile, library: library, digests: digests, cookies: cookies))
+                }
                 var models: [AIProvider: String] = [:]
                 for provider in AIProvider.allCases where provider.isCloud {
                     let chosen = app.settings.aiModel(for: provider)
                     if !chosen.isEmpty { models[provider] = chosen }
                 }
-                let bundle = PairingBundle(library: library, digests: digests, keys: app.ai.exportKeys(), models: models)
+                let bundle = PairingBundle(profiles: paired, keys: app.ai.exportKeys(), models: models)
                 let sealed = try session.seal(JSONEncoder().encode(bundle))
                 try await PairingChannel.send(sealed, on: connection)
                 let ack = try session.open(await PairingChannel.receive(on: connection))
@@ -128,6 +147,8 @@ struct PairAppleTVView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @State private var pairer = AppleTVPairer()
+    @State private var selected: Set<UUID> = []
+    @State private var withSignIn: Set<UUID> = []
 
     var body: some View {
         List {
@@ -159,12 +180,27 @@ struct PairAppleTVView: View {
                         .font(.system(size: 54, weight: .semibold, design: .rounded)).monospacedDigit()
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 12)
-                    Button("It's the Same Code") { pairer.send(app: app) }
+                    Button("It's the Same Code") { pairer.codeMatches() }
                         .fontWeight(.semibold)
                 } header: {
                     Text("Is this the code on \(name)?")
                 } footer: {
-                    Text("If it isn't, or you don't see one, tap Cancel. This copies your library, summaries and AI keys to the Apple TV. Your YouTube sign-in is never sent.")
+                    Text("If it isn't, or you don't see one, tap Cancel. Nothing has been sent yet.")
+                }
+            case .choose(let name):
+                Section {
+                    ForEach(app.roster.profiles) { profile in
+                        profileRow(profile)
+                    }
+                } header: {
+                    Text("What should \(name) get?")
+                } footer: {
+                    Text("Each profile's library and summaries, and your AI keys, go over your Wi-Fi, encrypted. A YouTube sign-in lets the Apple TV act as that account (Subscriptions, Watch Later, playlists) until you sign out of it here; it is sent only where you turn it on.")
+                }
+                Section {
+                    Button("Send to \(name)") { pairer.send(app: app, profiles: selected, withSignIn: withSignIn.intersection(selected)) }
+                        .fontWeight(.semibold)
+                        .disabled(selected.isEmpty)
                 }
             case .sending:
                 HStack(spacing: 12) {
@@ -176,7 +212,7 @@ struct PairAppleTVView: View {
                     Label("Paired with \(name)", systemImage: "checkmark.circle.fill")
                         .foregroundStyle(.green)
                 } footer: {
-                    Text("Your library, summaries and AI keys are on the Apple TV. Pair again any time to bring over what's new.")
+                    Text("The profiles you chose are on the Apple TV. Pair again any time to bring over what's new.")
                 }
             case .failed(let message):
                 Section {
@@ -195,8 +231,37 @@ struct PairAppleTVView: View {
                 if case .done = pairer.stage { Button("Done") { dismiss() } }
             }
         }
-        .task { pairer.start() }
+        .task {
+            if selected.isEmpty { selected = Set(app.roster.profiles.map(\.id)) }
+            pairer.start()
+        }
         .onDisappear { pairer.stop() }
+    }
+
+    private func profileRow(_ profile: KodaProfile) -> some View {
+        let on = Binding(get: { selected.contains(profile.id) }, set: { isOn in
+            if isOn { selected.insert(profile.id) } else { selected.remove(profile.id); withSignIn.remove(profile.id) }
+        })
+        let signIn = Binding(get: { withSignIn.contains(profile.id) }, set: { isOn in
+            if isOn { withSignIn.insert(profile.id) } else { withSignIn.remove(profile.id) }
+        })
+        return VStack(alignment: .leading, spacing: 8) {
+            Toggle(isOn: on) {
+                HStack(spacing: 12) {
+                    ProfileAvatar(profile: profile, size: 34, showsAlert: false)
+                    Text(profile.displayName)
+                }
+            }
+            if profile.isSignedIn {
+                Toggle("Send YouTube sign-in", isOn: signIn)
+                    .disabled(!on.wrappedValue || profile.isExpired)
+                    .padding(.leading, 46)
+                if profile.isExpired {
+                    Text("This account needs signing in again first.")
+                        .font(.footnote).foregroundStyle(.secondary).padding(.leading, 46)
+                }
+            }
+        }
     }
 }
 #endif

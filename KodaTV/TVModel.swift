@@ -1,12 +1,13 @@
 import KodaCore
 import SwiftUI
 
-/// What the Apple TV app holds: the YouTube connection, a library of what was watched on this
-/// Apple TV, and the transcripts and summaries made here.
+/// What the Apple TV app holds: its profiles (each with a library of its own, and a YouTube account
+/// when the iPhone sent one), and the transcripts and summaries made here.
 ///
-/// tvOS has no folder an app can keep for good, so all of it lives in Caches and the system may
-/// clear it when space runs low. Transcripts and summaries can be made again; the history here is
-/// the part that is lost (it does not sync with the iPhone or Mac yet).
+/// tvOS has no folder an app can keep for good, so the libraries live in Caches and the system may
+/// clear them when space runs low. Transcripts and summaries can be made again; pairing again
+/// brings the libraries back from the iPhone. A YouTube sign-in is kept in the Keychain, which the
+/// system does not clear.
 @MainActor
 @Observable
 final class TVModel {
@@ -22,8 +23,11 @@ final class TVModel {
         }
     }
 
-    let music = YouTubeMusic()
+    let music: YouTubeMusic
+    let roster: ProfileRoster
+    /// The active profile's library; switching profiles points it at another folder.
     let library: Library
+    /// Where the transcript index and AI keys live, shared by every profile.
     let directory: URL
     /// What was written, by video id.
     private(set) var digests: [String: VideoDigest] = [:]
@@ -44,6 +48,7 @@ final class TVModel {
     }
     private(set) var chosenModels: [AIProvider: String] = [:]
 
+    @ObservationIgnored private let keychain: AccountKeychain
     @ObservationIgnored private let keys: AIKeyStore
     @ObservationIgnored private let cloud = AICloud()
     @ObservationIgnored private let defaults = UserDefaults.standard
@@ -55,7 +60,23 @@ final class TVModel {
         let folder = caches.appendingPathComponent("Koda", isDirectory: true)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         directory = folder
-        library = Library(directory: folder)
+        keychain = AccountKeychain(directory: folder)
+        music = YouTubeMusic(accounts: AccountSessions(store: keychain))
+        let people = ProfileRoster(root: folder)
+        roster = people
+        let first = people.folder(for: people.activeID)
+        // Summaries used to be kept beside the transcripts; they belong to the profile.
+        let beside = VideoDigestStore.load(in: folder)
+        if !beside.isEmpty, VideoDigestStore.load(in: first).isEmpty {
+            VideoDigestStore.save(beside, in: first)
+            VideoDigestStore.clear(in: folder)
+        }
+        // The play history was kept beside the library too, and the roster moved only the library.
+        let oldHistory = folder.appending(path: "history.json"), newHistory = first.appending(path: "history.json")
+        if FileManager.default.fileExists(atPath: oldHistory.path), !FileManager.default.fileExists(atPath: newHistory.path) {
+            try? FileManager.default.moveItem(at: oldHistory, to: newHistory)
+        }
+        library = Library(directory: first)
         library.deviceName = "Apple TV"
         keys = AIKeyStore(directory: folder)
         providerChoice = defaults.string(forKey: "tv.provider").flatMap(AIProvider.init(rawValue:))
@@ -65,7 +86,77 @@ final class TVModel {
             if let name = defaults.string(forKey: "tv.model." + provider.rawValue) { chosenModels[provider] = name }
         }
         refreshProviders()
-        Task { digests = await Task.detached { VideoDigestStore.load(in: folder) }.value }
+        Task { digests = await Task.detached { VideoDigestStore.load(in: first) }.value }
+        let active = roster.active
+        Task { await activateSession(for: active) }
+        let verdicts = music.accounts.verdicts
+        Task { [weak self] in
+            for await verdict in verdicts { self?.apply(verdict) }
+        }
+    }
+
+    // MARK: Profiles
+
+    var activeProfile: KodaProfile { roster.active }
+
+    /// Whether the active profile has a YouTube account that works: Subscriptions, Watch Later and
+    /// the account's Home need it.
+    var hasAccount: Bool { roster.active.isSignedIn && !roster.active.isExpired }
+
+    private var profileFolder: URL { roster.folder(for: roster.activeID) }
+
+    /// Make another profile the active one: its library, summaries and account replace this one's.
+    func switchProfile(to id: UUID) {
+        guard id != roster.activeID, let profile = roster.profile(id) else { return }
+        let leaving = roster.active
+        library.open(directory: roster.folder(for: id))
+        digests = VideoDigestStore.load(in: roster.folder(for: id))
+        roster.setActive(id)
+        streams = [:]
+        Task {
+            await activateSession(for: profile)
+            if leaving.isSignedIn || profile.isSignedIn { await music.renewVisitorIdentity() }
+        }
+    }
+
+    /// Let the account go from this Apple TV: its sign-in is deleted here and the profile keeps its
+    /// library. The session itself ends at Google when the listener signs out on the iPhone.
+    func signOut(_ id: UUID) {
+        keychain.delete(id)
+        roster.signOut(id)
+        Task { await music.accounts.forget(id) }
+        if roster.activeID == id { Task { await music.accounts.deactivate(); await music.renewVisitorIdentity() } }
+    }
+
+    /// Take a profile off this Apple TV with what it holds. The last one stays.
+    func remove(_ id: UUID) {
+        guard roster.delete(id, switchTo: { switchProfile(to: $0) }) else { return }
+        keychain.delete(id)
+        Task { await music.accounts.forget(id) }
+    }
+
+    /// Sign requests as `profile`'s account, or signed out for one without. A session the Keychain
+    /// doesn't have marks the profile as needing a new pairing.
+    private func activateSession(for profile: KodaProfile) async {
+        guard profile.isSignedIn else {
+            await music.accounts.deactivate()
+            return
+        }
+        switch keychain.read(profile.id) {
+        case .found(let cookies):
+            await music.accounts.activate(AccountSession(profileID: profile.id, cookies: cookies))
+        case .missing:
+            await music.accounts.deactivate()
+            roster.update(profile.id) { $0.isExpired = true }
+        case .unreadable:
+            await music.accounts.deactivate()
+        }
+    }
+
+    /// YouTube's word on a session: expired once it answers as signed out, fine again if it later doesn't.
+    private func apply(_ verdict: AccountVerdict) {
+        guard roster.profile(verdict.profileID)?.isSignedIn == true else { return }
+        roster.update(verdict.profileID) { $0.isExpired = !verdict.signedIn }
     }
 
     // MARK: Watching
@@ -91,14 +182,45 @@ final class TVModel {
 
     // MARK: Paired iPhone
 
-    /// What an iPhone handed over: its library is added to this one, its summaries are kept where this
-    /// Apple TV has none newer, and its AI keys are saved. Nothing here is removed.
+    /// What an iPhone handed over: each profile it sent is added here, or brought up to date where this
+    /// Apple TV already has it (the same id). Libraries are added to, summaries are kept where this
+    /// Apple TV has none newer, and the AI keys are saved. A YouTube sign-in is saved only for a
+    /// profile that came with one. Nothing here is removed.
     @discardableResult
     func receive(_ bundle: PairingBundle) -> Bool {
-        guard library.merge(pairedData: bundle.library) else { return false }
-        digests = PairingBundle.merging(digests, with: bundle.digests)
-        let folder = directory, kept = digests
-        Task.detached { VideoDigestStore.save(kept, in: folder) }
+        guard bundle.format == 2, !bundle.profiles.isEmpty else { return false }
+        // An untouched first profile is replaced by what the iPhone sent, rather than left beside it.
+        let untouched = roster.profiles.count == 1 && !roster.active.isSignedIn && library.watched.isEmpty
+            && library.savedMoments.isEmpty && library.videoProgress.isEmpty && digests.isEmpty
+        let replaced = untouched ? roster.active.id : nil
+        var restart: KodaProfile?
+        for paired in bundle.profiles {
+            let id = paired.profile.id
+            let profile = PairingBundle.incoming(paired, existing: roster.profile(id))
+            roster.adopt(profile)
+            let folder = roster.folder(for: id)
+            if id == roster.activeID {
+                guard library.merge(pairedData: paired.library) else { return false }
+                digests = PairingBundle.merging(digests, with: paired.digests)
+                let kept = digests
+                Task.detached { VideoDigestStore.save(kept, in: folder) }
+            } else {
+                let other = Library(directory: folder)
+                guard other.merge(pairedData: paired.library) else { return false }
+                let merged = PairingBundle.merging(VideoDigestStore.load(in: folder), with: paired.digests)
+                Task.detached { VideoDigestStore.save(merged, in: folder) }
+            }
+            if let cookies = paired.cookies {
+                keychain.save(cookies, for: id)
+                Task { await music.accounts.forget(id) }
+                if id == roster.activeID { restart = roster.profile(id) }
+            }
+        }
+        if let replaced, let first = bundle.profiles.first?.profile.id, replaced != first {
+            switchProfile(to: first)
+            roster.delete(replaced) { _ in }
+        }
+        if let restart { Task { await activateSession(for: restart); await music.renewVisitorIdentity() } }
         for (provider, key) in bundle.keys where provider.isCloud && !key.isEmpty { keys.save(key, for: provider) }
         for (provider, name) in bundle.models where chosenModels[provider] == nil && !name.isEmpty { chooseModel(name, for: provider) }
         refreshProviders()
@@ -162,7 +284,7 @@ final class TVModel {
                                                           detail: detail, skipping: skipped) else { throw SummaryFailure.empty }
         digests[video.id] = digest
         let kept = digests
-        let folder = directory
+        let folder = profileFolder
         await Task.detached { VideoDigestStore.save(kept, in: folder) }.value
     }
 

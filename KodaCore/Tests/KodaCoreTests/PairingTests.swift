@@ -62,11 +62,56 @@ import Testing
     }
 
     @Test func aBundleSurvivesTheTrip() throws {
-        let bundle = PairingBundle(library: Data([1]), digests: ["v": VideoDigest(summary: "s", topic: "t")], keys: [.openAI: "sk-test"], models: [.openAI: "m"])
+        let profile = KodaProfile(kind: .youtube, name: "Vul")
+        let cookies = YouTubeCookies(cookies: [.init(name: "SID", value: "abc"), .init(name: "SAPISID", value: "def")])
+        let bundle = PairingBundle(
+            profiles: [PairedProfile(profile: profile, library: Data([1]), digests: ["v": VideoDigest(summary: "s", topic: "t")], cookies: cookies),
+                       PairedProfile(profile: KodaProfile(kind: .device, name: "Guest"), library: Data([2]), digests: [:])],
+            keys: [.openAI: "sk-test"], models: [.openAI: "m"])
         let back = try JSONDecoder().decode(PairingBundle.self, from: JSONEncoder().encode(bundle))
+        #expect(back.format == 2)
         #expect(back.keys[.openAI] == "sk-test")
         #expect(back.models[.openAI] == "m")
-        #expect(back.digests["v"]?.topic == "t")
+        #expect(back.profiles.count == 2)
+        #expect(back.profiles[0].profile.id == profile.id)
+        #expect(back.profiles[0].digests["v"]?.topic == "t")
+        #expect(back.profiles[0].cookies == cookies)
+        #expect(back.profiles[1].cookies == nil)
+    }
+
+    @Test func aSignInIsTheTVsOnlyWhenItCameWithTheProfile() {
+        var phone = KodaProfile(kind: .youtube, name: "Vul")
+        phone.handle = "@vul"
+        phone.datasyncId = "123"
+        phone.accountPhoto = URL(string: "https://example.com/a.jpg")
+        phone.picture = .photo
+        // Sent with its cookies: an account on the TV.
+        let withCookies = PairingBundle.incoming(PairedProfile(profile: phone, library: Data(), digests: [:], cookies: YouTubeCookies(cookies: [.init(name: "SID", value: "x")])), existing: nil)
+        #expect(withCookies.isSignedIn)
+        #expect(withCookies.handle == "@vul")
+        #expect(withCookies.picture == .drawn || withCookies.picture == .account)
+        // Sent without: only the library, nothing that looks signed in.
+        let without = PairingBundle.incoming(PairedProfile(profile: phone, library: Data(), digests: [:]), existing: nil)
+        #expect(!without.isSignedIn)
+        #expect(without.handle == nil && without.datasyncId == nil && without.accountPhoto == nil)
+        // A TV that already holds the sign-in keeps it when the phone sends the library alone.
+        var held = phone
+        held.isExpired = true
+        let kept = PairingBundle.incoming(PairedProfile(profile: phone, library: Data(), digests: [:]), existing: held)
+        #expect(kept.isSignedIn)
+        #expect(kept.isExpired)
+    }
+
+    @Test func aPairedProfileJoinsTheRosterAndIsUpdatedNotDuplicated() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "koda-roster-\(UUID().uuidString)")
+        let roster = ProfileRoster(root: root)
+        var guest = KodaProfile(kind: .device, name: "Guest")
+        roster.adopt(guest)
+        #expect(roster.profiles.count == 2)
+        guest.name = "Guest Two"
+        roster.adopt(guest)
+        #expect(roster.profiles.count == 2)
+        #expect(roster.profile(guest.id)?.name == "Guest Two")
     }
 
     @Test func messagesCrossARealConnection() async throws {

@@ -683,7 +683,7 @@ struct BackupSettingsView: View {
                     Label("Pair Apple TV", systemImage: "appletv")
                 }
             } footer: {
-                Text("Copies your library, summaries and AI keys to an Apple TV on this Wi-Fi, after you compare a code on both screens. Your YouTube sign-in is never sent.")
+                Text("Copies the profiles you choose, with their libraries, summaries and your AI keys, to an Apple TV on this Wi-Fi, after you compare a code on both screens. A profile's YouTube sign-in goes only if you turn it on.")
             }
             #endif
             Section {

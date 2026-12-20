@@ -38,7 +38,7 @@ struct TVHomeView: View {
             }
             .navigationDestination(for: Video.self) { TVVideoPage(video: $0) }
         }
-        .task { await load() }
+        .task(id: model.roster.activeID) { await load() }
     }
 
     private func load() async {
@@ -50,7 +50,9 @@ struct TVHomeView: View {
             queries.insert((title: "More like \(last.title)", query: "", seed: last.id), at: 0)
         }
         let music = model.music
-        let built = await withTaskGroup(of: (Int, Shelf?).self) { group in
+        // The account's own Home leads when there is one; the rest is built as when signed out.
+        async let recommended: [Video] = model.hasAccount ? ((try? await music.videoHome().videos) ?? []) : []
+        var built = await withTaskGroup(of: (Int, Shelf?).self) { group in
             for (index, item) in queries.enumerated() {
                 group.addTask {
                     let videos: [Video]
@@ -66,6 +68,8 @@ struct TVHomeView: View {
             for await (index, shelf) in group { if let shelf { byIndex[index] = shelf } }
             return byIndex.keys.sorted().compactMap { byIndex[$0] }
         }
+        let account = await recommended
+        if !account.isEmpty { built.insert(Shelf(title: "Recommended for \(model.activeProfile.displayName)", videos: account), at: 0) }
         if built.isEmpty {
             failure = "Couldn't reach YouTube. Check your connection."
         } else {

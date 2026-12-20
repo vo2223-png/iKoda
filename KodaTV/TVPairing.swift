@@ -110,7 +110,7 @@ final class TVPairing {
         do {
             let plain = try session.open(sealed)
             let bundle = try JSONDecoder().decode(PairingBundle.self, from: plain)
-            guard bundle.format == 1, model.receive(bundle) else { throw PairingCrypto.Failure.cannotOpen }
+            guard model.receive(bundle) else { throw PairingCrypto.Failure.cannotOpen }
             try? await PairingChannel.send(session.seal(Data("ok".utf8)), on: connection)
             stage = .done
             connection.cancel()
@@ -166,11 +166,11 @@ struct TVPairView: View {
                 Button("It Matches") { pairing.confirm() }
                 Button("It Doesn't", role: .cancel) { pairing.reject() }
             }
-            Text("It copies your library, summaries and AI keys to this Apple TV. Your YouTube sign-in is never sent.")
+            Text("It copies the profiles you chose on your iPhone, with their libraries, summaries and AI keys, to this Apple TV. A YouTube sign-in comes only if you turned it on there.")
                 .font(.callout).foregroundStyle(.secondary)
         case .done:
             Label("Paired. Your library is on this Apple TV.", systemImage: "checkmark.circle.fill").font(.title3)
-            Text("History, saved moments, summaries and AI keys from your iPhone were added. Pair again any time to bring over what's new.")
+            Text("The profiles you chose, with their history, saved moments, summaries and AI keys, were added. Pair again any time to bring over what's new.")
                 .foregroundStyle(.secondary)
         case .failed(let message):
             Text(message).font(.title3)
