@@ -90,8 +90,12 @@ struct VideoHomeView: View {
     private func feedList(_ model: VideoFeedModel) -> some View {
         switch model.state {
         case .loading:
-            ForEach(Video.placeholders) { VideoCard(video: $0).padding(.horizontal, VideoMetrics.side) }
-                .loadingPlaceholder()
+            if Platform.isPad {
+                VideoCardGrid(videos: Video.placeholders).loadingPlaceholder()
+            } else {
+                ForEach(Video.placeholders) { VideoCard(video: $0).padding(.horizontal, VideoMetrics.side) }
+                    .loadingPlaceholder()
+            }
         case .failed(let message):
             ContentUnavailableView {
                 Label("Couldn't Load Videos", systemImage: "wifi.exclamationmark")
@@ -107,13 +111,18 @@ struct VideoHomeView: View {
                                        description: Text(model.kind == .subscriptions ? "Videos from channels you subscribe to appear here." : "Search for something to watch."))
                     .frame(maxWidth: .infinity, minHeight: 360)
             } else {
-                ForEach(model.kind == .home ? library.offerable(videos) : videos) { video in
-                    NavigationLink(value: Route.video(video)) {
-                        VideoCard(video: video, width: 420, scrubs: true, isNew: newIDs.contains(video.id))
+                let shown = model.kind == .home ? library.offerable(videos) : videos
+                if Platform.isPad {
+                    VideoCardGrid(videos: shown, offersHiding: model.kind == .home, newIDs: newIDs, scrubs: true)
+                } else {
+                    ForEach(shown) { video in
+                        NavigationLink(value: Route.video(video)) {
+                            VideoCard(video: video, width: 420, scrubs: true, isNew: newIDs.contains(video.id))
+                        }
+                        .buttonStyle(.plain)
+                        .videoMenu(video, offersHiding: model.kind == .home)
+                        .padding(.horizontal, VideoMetrics.side)
                     }
-                    .buttonStyle(.plain)
-                    .videoMenu(video, offersHiding: model.kind == .home)
-                    .padding(.horizontal, VideoMetrics.side)
                 }
                 if model.canLoadMore {
                     LoadMoreTrigger { await model.loadMore(music: app.music, library: library) }
@@ -224,6 +233,8 @@ struct VideoCardGrid: View {
     var showsMarks = false
     /// Videos to mark as new (Subscriptions).
     var newIDs: Set<String> = []
+    /// Whether a thumbnail flips through the video when dragged sideways (the feeds).
+    var scrubs = false
     @Environment(AppModel.self) private var app
     @State private var width: CGFloat = 0
 
@@ -231,6 +242,12 @@ struct VideoCardGrid: View {
     /// Rounded rather than as many as fit: a zoom step then changes the count (and the cards'
     /// size) much sooner, where filling the row kept wide windows looking the same.
     private var columns: Int {
+        if Platform.isPad {
+            // Three across in landscape (a 13-inch iPad's portrait width stays under it), two in
+            // portrait, one in a narrow Split View: by the width the page has, so a window
+            // that is resized follows.
+            return width >= 1040 ? 3 : width >= 560 ? 2 : 1
+        }
         guard Platform.isMac else { return 1 }
         let spacing = CGFloat(20).scaled
         return max(1, Int(((width + spacing) / (CGFloat(300).scaled + spacing)).rounded()))
@@ -244,7 +261,7 @@ struct VideoCardGrid: View {
             ForEach(videos) { video in
                 VStack(alignment: .leading, spacing: 8) {
                     NavigationLink(value: Route.video(video)) {
-                        VideoCard(video: video, width: cardWidth, showsChannel: showsChannel, showsMark: showsMarks, isNew: newIDs.contains(video.id))
+                        VideoCard(video: video, width: cardWidth, showsChannel: showsChannel, scrubs: scrubs, showsMark: showsMarks, isNew: newIDs.contains(video.id))
                     }
                     .buttonStyle(.plain)
                     .videoMenu(video, offersHiding: offersHiding) {

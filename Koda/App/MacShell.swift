@@ -1,13 +1,18 @@
 import KodaCore
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
 
 /// Where Koda runs. The iPhone layout and the Mac's share their screens; only the shell
 /// around them differs: a sidebar, a player bar and a menu bar on the Mac.
 enum Platform {
     #if os(macOS)
     static let isMac = true
+    static let isPad = false
     #else
     static let isMac = false
+    static var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
     #endif
 }
 
