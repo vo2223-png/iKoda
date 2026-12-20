@@ -313,8 +313,12 @@ final class CommentsModel {
     @ObservationIgnored private var continuation: String?
     @ObservationIgnored private var started = false
 
-    init(token: String, videoId: String, directory: URL?) {
+    /// Asked once for the orders YouTube offers, when the list's own page carries none.
+    private let sortToken: String?
+
+    init(token: String, sortToken: String? = nil, videoId: String, directory: URL?) {
         self.token = token
+        self.sortToken = sortToken
         insights = CommentInsightsModel(videoId: videoId, directory: directory)
     }
 
@@ -334,6 +338,7 @@ final class CommentsModel {
             createParams = page.createParams
             sorts = page.sorts
             state = .loaded(page.comments)
+            if sorts.isEmpty, let sortToken, let menu = try? await music.comments(sortToken) { sorts = menu.sorts }
         } catch {
             if state.value == nil { state = .failed(error.friendlyMessage) }
         }

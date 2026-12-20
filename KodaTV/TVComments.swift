@@ -45,8 +45,12 @@ final class TVCommentsModel {
     @ObservationIgnored private var started = false
     @ObservationIgnored private var work: Task<Void, Never>?
 
-    init(token: String, videoId: String, app: TVModel) {
+    /// Asked once for the orders YouTube offers, when the list's own page carries none.
+    private let sortToken: String?
+
+    init(token: String, sortToken: String? = nil, videoId: String, app: TVModel) {
         self.token = token
+        self.sortToken = sortToken
         self.videoId = videoId
         self.app = app
     }
@@ -63,6 +67,7 @@ final class TVCommentsModel {
             sorts = page.sorts
             comments = page.comments
             phase = .loaded
+            if sorts.isEmpty, let sortToken, let menu = try? await app.music.comments(sortToken) { sorts = menu.sorts }
         } catch {
             phase = .failed(error.localizedDescription)
         }

@@ -58,6 +58,7 @@ enum VideoPages {
             likeStatus: likeStatus(root, videoId: id),
             commentCount: comments.first("engagementPanelTitleHeaderRenderer")["contextualInfo"].text.nonEmptyString,
             commentsToken: commentsToken(root),
+            commentsSortToken: commentsToken(root, shortest: true),
             autoplayId: root.first("autoplayVideo")["watchEndpoint"]["videoId"].nonEmpty,
             related: page(related),
             chapters: chapters(root),
@@ -117,11 +118,11 @@ enum VideoPages {
     }
 
     /// The comments section's token. It holds two; the longer opens the full list.
-    static func commentsToken(_ root: JSON) -> String? {
-        root.objects("itemSectionRenderer")
+    static func commentsToken(_ root: JSON, shortest: Bool = false) -> String? {
+        let tokens = root.objects("itemSectionRenderer")
             .filter { $0["sectionIdentifier"].string == "comment-item-section" }
             .flatMap { $0.objects("continuationCommand").compactMap { $0["token"].nonEmpty } }
-            .max { $0.count < $1.count }
+        return shortest ? tokens.min { $0.count < $1.count } : tokens.max { $0.count < $1.count }
     }
 
     static func channel(_ root: JSON, id: String) -> ChannelPage? {

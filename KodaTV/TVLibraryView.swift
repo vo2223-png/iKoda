@@ -22,6 +22,7 @@ struct TVLibraryView: View {
                     if model.library.watched.isEmpty, summarized.isEmpty, model.library.savedMoments.isEmpty {
                         TVStatus(message: "Videos you watch here, summaries you write and moments you save from a transcript collect in your Library.")
                     }
+                    if !model.library.videoPlaylists.isEmpty { kodaPlaylists }
                     if !account.watchLater.isEmpty { TVShelfRow(title: "Watch Later", videos: account.watchLater) }
                     if !account.liked.isEmpty { TVShelfRow(title: "Liked Videos", videos: account.liked) }
                     if !account.playlists.isEmpty { playlists }
@@ -39,6 +40,7 @@ struct TVLibraryView: View {
                 .padding(.horizontal, 60)
             }
             .navigationDestination(for: VideoPlaylistSummary.self) { TVPlaylistPage(playlist: $0) }
+            .navigationDestination(for: VideoPlaylist.self) { TVKodaPlaylistPage(playlist: $0) }
             .fullScreenCover(item: $playing) { TVPlayerScreen(request: $0) }
         }
         .task(id: model.digests.count) { summarized = await model.summarizedVideos() }
@@ -55,6 +57,32 @@ struct TVLibraryView: View {
         let found = Account(watchLater: await later ?? [], liked: await liked ?? [], playlists: await playlists ?? [])
         guard !Task.isCancelled else { return }
         account = found
+    }
+
+    /// The playlists made in Koda on the iPhone or Mac, which pairing brings over.
+    private var kodaPlaylists: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            Text("Playlists Made in Koda").font(.title3).fontWeight(.semibold).padding(.leading, 8)
+            ScrollView(.horizontal) {
+                LazyHStack(alignment: .top, spacing: 40) {
+                    ForEach(model.library.videoPlaylists) { playlist in
+                        NavigationLink(value: playlist) {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Image(systemName: "rectangle.stack.fill").font(.title2).foregroundStyle(.secondary)
+                                Text(playlist.name).font(.callout).fontWeight(.medium).lineLimit(2, reservesSpace: true)
+                                    .multilineTextAlignment(.leading)
+                                Text(playlist.videos.count == 1 ? "1 video" : "\(playlist.videos.count) videos").font(.caption).foregroundStyle(.secondary)
+                            }
+                            .padding(24)
+                            .frame(width: TVTheme.cardWidth, alignment: .leading)
+                        }
+                        .buttonStyle(.card)
+                    }
+                }
+                .padding(.vertical, 30).padding(.horizontal, 8)
+            }
+            .scrollClipDisabled()
+        }
     }
 
     private var playlists: some View {
@@ -121,6 +149,7 @@ struct TVPlaylistPage: View {
             if videos.isEmpty {
                 TVStatus(message: isLoading ? nil : failure ?? "This playlist has no videos.") { Task { await load() } }
             } else {
+                TVPlayAllButton(videos: videos)
                 LazyVGrid(columns: columns, alignment: .leading, spacing: 40) {
                     ForEach(videos) { TVVideoCard(video: $0) }
                 }
@@ -140,5 +169,47 @@ struct TVPlaylistPage: View {
         } catch {
             failure = error.localizedDescription
         }
+    }
+}
+
+/// A playlist made in Koda: its videos, with Play All.
+struct TVKodaPlaylistPage: View {
+    let playlist: VideoPlaylist
+    @Environment(TVModel.self) private var model
+
+    private let columns = Array(repeating: GridItem(.fixed(TVTheme.cardWidth), spacing: 40, alignment: .top), count: 4)
+
+    /// The playlist as it is now, so a sync that changes it shows here.
+    private var videos: [Video] { model.library.videoPlaylist(playlist.id)?.videos ?? playlist.videos }
+
+    var body: some View {
+        ScrollView {
+            if videos.isEmpty {
+                TVStatus(message: "This playlist has no videos.")
+            } else {
+                TVPlayAllButton(videos: videos)
+                LazyVGrid(columns: columns, alignment: .leading, spacing: 40) {
+                    ForEach(videos) { TVVideoCard(video: $0) }
+                }
+                .padding(.horizontal, 60).padding(.vertical, 30)
+            }
+        }
+        .navigationTitle(playlist.name)
+    }
+}
+
+/// Starts a playlist from its first video; each video that ends is followed by the next.
+struct TVPlayAllButton: View {
+    let videos: [Video]
+    @Environment(TVModel.self) private var model
+
+    var body: some View {
+        HStack {
+            Button { model.playRequest = TVPlayRequest(playlist: videos) } label: {
+                Label("Play All", systemImage: "play.fill")
+            }
+            Spacer()
+        }
+        .padding(.horizontal, 60).padding(.top, 20)
     }
 }

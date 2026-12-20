@@ -23,7 +23,11 @@ struct TVVideoPage: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 50) {
+                // One full-width focus section over the picture and its buttons, so Up from anything below,
+                // under the picture too, lands on a button.
                 header
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .focusSection()
                 summary
                 if let comments, let token = page?.commentsToken {
                     TVCommentsSection(model: comments, count: page?.commentCount)
@@ -39,7 +43,7 @@ struct TVVideoPage: View {
         .task {
             page = try? await model.music.watchPage(video.id)
             if let token = page?.commentsToken {
-                comments = TVCommentsModel(token: token, videoId: video.id, app: model)
+                comments = TVCommentsModel(token: token, sortToken: page?.commentsSortToken, videoId: video.id, app: model)
             }
         }
     }
@@ -70,7 +74,12 @@ struct TVVideoPage: View {
                     NavigationLink {
                         TVTranscriptView(video: video)
                     } label: {
-                        Label("Transcript", systemImage: "text.alignleft")
+                        Label("Transcript", systemImage: "text.alignleft").lineLimit(1).fixedSize()
+                    }
+                    NavigationLink {
+                        TVAskView(video: video)
+                    } label: {
+                        Label("Ask", systemImage: "sparkles").lineLimit(1).fixedSize()
                     }
                 }
                 .padding(.top, 12)

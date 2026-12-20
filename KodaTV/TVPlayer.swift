@@ -2,28 +2,46 @@ import AVKit
 import KodaCore
 import SwiftUI
 
-/// Where to start which video.
+/// Where to start which video, and the videos to play after it, one by one, from a playlist.
 struct TVPlayRequest: Identifiable {
     let id = UUID()
     let video: Video
     var start: TimeInterval = 0
+    var queue: [Video] = []
+
+    /// The playlist from its first video on.
+    init(playlist videos: [Video]) {
+        video = videos[0]
+        queue = Array(videos.dropFirst())
+    }
+
+    init(video: Video, start: TimeInterval = 0) {
+        self.video = video
+        self.start = start
+    }
 }
 
 /// A video on the whole screen: the system's player and remote controls, over the stream.
 struct TVPlayerScreen: View {
-    let request: TVPlayRequest
     @Environment(TVModel.self) private var model
+    /// What is playing now: a queue moves it on to the next video when one ends.
+    @State private var current: TVPlayRequest
     @State private var stream: VideoStream?
     @State private var chapters: [VideoChapter] = []
     @State private var failure: String?
+
+    init(request: TVPlayRequest) {
+        _current = State(initialValue: request)
+    }
 
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
             if let stream {
-                TVPlayerView(stream: stream, video: request.video, start: request.start, chapters: chapters) { position, duration in
-                    model.library.setProgress(position, of: duration, for: request.video.id)
-                }
+                TVPlayerView(stream: stream, video: current.video, start: current.start, chapters: chapters, onProgress: { position, duration in
+                    model.library.setProgress(position, of: duration, for: current.video.id)
+                }, onFinish: playNext)
+                .id(current.id)
                 .ignoresSafeArea()
             } else if let failure {
                 TVStatus(message: failure)
@@ -31,10 +49,10 @@ struct TVPlayerScreen: View {
                 ProgressView()
             }
         }
-        .task {
+        .task(id: current.id) {
             do {
-                stream = try await model.stream(for: request.video.id)
-                model.library.recordWatch(request.video)
+                stream = try await model.stream(for: current.video.id)
+                model.library.recordWatch(current.video)
             } catch {
                 failure = error.localizedDescription
             }
@@ -42,8 +60,19 @@ struct TVPlayerScreen: View {
         // The chapters come once the video is playing, so they never hold it up.
         .task(id: stream != nil) {
             guard stream != nil else { return }
-            chapters = (try? await model.music.watchPage(request.video.id).chapters) ?? []
+            chapters = (try? await model.music.watchPage(current.video.id).chapters) ?? []
         }
+    }
+
+    /// The video ended: the next one in the queue starts from its beginning; with none, the player stays.
+    private func playNext() {
+        guard let next = current.queue.first else { return }
+        var request = TVPlayRequest(video: next)
+        request.queue = Array(current.queue.dropFirst())
+        stream = nil
+        chapters = []
+        failure = nil
+        current = request
     }
 }
 
@@ -53,8 +82,9 @@ private struct TVPlayerView: UIViewControllerRepresentable {
     let start: TimeInterval
     let chapters: [VideoChapter]
     let onProgress: (TimeInterval, TimeInterval) -> Void
+    let onFinish: () -> Void
 
-    func makeCoordinator() -> Coordinator { Coordinator(onProgress: onProgress) }
+    func makeCoordinator() -> Coordinator { Coordinator(onProgress: onProgress, onFinish: onFinish) }
 
     func makeUIViewController(context: Context) -> AVPlayerViewController {
         let item = AVPlayerItem(url: stream.url)
@@ -81,17 +111,26 @@ private struct TVPlayerView: UIViewControllerRepresentable {
     @MainActor
     final class Coordinator {
         private let onProgress: (TimeInterval, TimeInterval) -> Void
+        private let onFinish: () -> Void
         private var player: AVPlayer?
         private var observer: Any?
+        private var ended: Any?
         private var shownChapters: [VideoChapter] = []
 
-        init(onProgress: @escaping (TimeInterval, TimeInterval) -> Void) {
+        init(onProgress: @escaping (TimeInterval, TimeInterval) -> Void, onFinish: @escaping () -> Void) {
             self.onProgress = onProgress
+            self.onFinish = onFinish
         }
 
         func attach(_ player: AVPlayer, start: TimeInterval) {
             self.player = player
             observer = player.addPeriodicTimeInterval(every: 10) { [weak self] in self?.report() }
+            ended = NotificationCenter.default.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: player.currentItem, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.report()
+                    self?.onFinish()
+                }
+            }
             if start > 1 {
                 player.seek(to: CMTime(seconds: start, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { _ in
                     player.play()
@@ -128,7 +167,9 @@ private struct TVPlayerView: UIViewControllerRepresentable {
             report()
             player?.pause()
             if let observer { player?.removeTimeObserver(observer) }
+            if let ended { NotificationCenter.default.removeObserver(ended) }
             observer = nil
+            ended = nil
             player = nil
         }
     }

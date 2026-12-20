@@ -210,6 +210,9 @@ public struct WatchPage: Sendable {
     public var commentCount: String?
     /// Opens the comments, newest page first; nil with comments off.
     public var commentsToken: String?
+    /// The shorter of the section's two tokens: its first page carries the orders (Top, Newest) that the
+    /// full list's page doesn't, so it is asked once for them.
+    public var commentsSortToken: String?
     /// The video YouTube would play next.
     public var autoplayId: String?
     public var related: VideoPage
