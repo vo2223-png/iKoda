@@ -75,15 +75,20 @@ struct TVThumbnail: View {
     }
 }
 
-/// A video as a card the remote can focus; selecting it plays the video, and holding Select opens
-/// its page.
+/// A video as a card the remote can focus; selecting it plays the video, and holding Select (or
+/// pressing Play/Pause) opens its page.
 struct TVVideoCard: View {
     let video: Video
     var caption: String?
     @Environment(TVModel.self) private var model
+    /// When a hold last opened the page.
+    @State private var heldAt = Date.distantPast
 
     var body: some View {
         Button {
+            // A hold ends in a release, which the button also takes for a press: once the page is
+            // open for it, that must not play the video too.
+            guard Date.now.timeIntervalSince(heldAt) > 1.5 else { return }
             model.playRequest = TVPlayRequest(video: video, start: model.resumePoint(of: video) ?? 0)
         } label: {
             VStack(alignment: .leading, spacing: 10) {
@@ -102,8 +107,14 @@ struct TVVideoCard: View {
             .frame(width: TVTheme.cardWidth, alignment: .leading)
         }
         .buttonStyle(.card)
-        // Holding Select opens the video's page: Resume or Play, the summary, the transcript, comments.
-        .onLongPressGesture { model.pageVideo = video }
+        // Holding Select, or pressing Play/Pause, opens the video's page: Resume or Play, the summary,
+        // the transcript, comments. The button takes Select for itself, so its own long-press
+        // modifier never fired; a gesture alongside it does.
+        .simultaneousGesture(LongPressGesture(minimumDuration: 0.6).onEnded { _ in
+            heldAt = .now
+            model.pageVideo = video
+        })
+        .onPlayPauseCommand { model.pageVideo = video }
     }
 
     private var summaryState: TVThumbnail.Summary? {
