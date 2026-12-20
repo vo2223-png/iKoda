@@ -31,7 +31,7 @@ struct TVRootView: View {
         .onChange(of: model.links) { receiver?.refresh(active: scenePhase == .active) }
         .onOpenURL { model.open($0) }
         .fullScreenCover(item: Bindable(model).pageVideo) { video in
-            NavigationStack { TVVideoPage(video: video) }
+            NavigationStack { TVVideoPage(video: video).id(video.id) }
                 .background(TVTheme.page.ignoresSafeArea())
                 .tvPlayer(inPage: true)
         }

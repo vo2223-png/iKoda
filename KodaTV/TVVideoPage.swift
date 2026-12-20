@@ -7,6 +7,7 @@ struct TVVideoPage: View {
     @Environment(TVModel.self) private var model
     @State private var page: WatchPage?
     @State private var failure: String?
+    @State private var comments: TVCommentsModel?
     @FocusState private var primaryFocused: Bool
 
     private var digest: VideoDigest? { model.digests[video.id] }
@@ -24,6 +25,10 @@ struct TVVideoPage: View {
             VStack(alignment: .leading, spacing: 50) {
                 header
                 summary
+                if let comments, let token = page?.commentsToken {
+                    TVCommentsSection(model: comments, count: page?.commentCount)
+                        .id(token)
+                }
                 if let related = page?.related.videos, !related.isEmpty {
                     TVShelfRow(title: "Up Next", videos: related)
                 }
@@ -31,7 +36,12 @@ struct TVVideoPage: View {
             .padding(.horizontal, 60).padding(.vertical, 30)
         }
         .defaultFocus($primaryFocused, true)
-        .task { page = try? await model.music.watchPage(video.id) }
+        .task {
+            page = try? await model.music.watchPage(video.id)
+            if let token = page?.commentsToken {
+                comments = TVCommentsModel(token: token, videoId: video.id, app: model)
+            }
+        }
     }
 
     private var header: some View {

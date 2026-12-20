@@ -75,8 +75,8 @@ struct TVThumbnail: View {
     }
 }
 
-/// A video as a card the remote can focus; selecting it plays the video, and holding Select offers
-/// its page and a summary.
+/// A video as a card the remote can focus; selecting it plays the video, and holding Select opens
+/// its page.
 struct TVVideoCard: View {
     let video: Video
     var caption: String?
@@ -102,27 +102,8 @@ struct TVVideoCard: View {
             .frame(width: TVTheme.cardWidth, alignment: .leading)
         }
         .buttonStyle(.card)
-        .contextMenu {
-            if let resume = model.resumePoint(of: video) {
-                Button("Resume \(clock(resume))", systemImage: "play.fill") {
-                    model.playRequest = TVPlayRequest(video: video, start: resume)
-                }
-                Button("Play from Start", systemImage: "arrow.counterclockwise") {
-                    model.playRequest = TVPlayRequest(video: video)
-                }
-            }
-            if model.pageVideo == nil {
-                Button("Open Video Page", systemImage: "text.alignleft") { model.pageVideo = video }
-            }
-            Button(model.digests[video.id] == nil ? "Summarize" : "Write Summary Again", systemImage: "sparkles") {
-                if model.activeProvider == nil {
-                    model.summaryNotice = .init(title: video.title, message: TVModel.SummaryFailure.noProvider.errorDescription ?? "")
-                } else {
-                    model.summarizeInBackground(video)
-                }
-            }
-            .disabled(model.summarizing.contains(video.id))
-        }
+        // Holding Select opens the video's page: Resume or Play, the summary, the transcript, comments.
+        .onLongPressGesture { model.pageVideo = video }
     }
 
     private var summaryState: TVThumbnail.Summary? {

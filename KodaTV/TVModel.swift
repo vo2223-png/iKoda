@@ -120,7 +120,7 @@ final class TVModel {
     /// the account's Home need it.
     var hasAccount: Bool { roster.active.isSignedIn && !roster.active.isExpired }
 
-    private var profileFolder: URL { roster.folder(for: roster.activeID) }
+    var profileFolder: URL { roster.folder(for: roster.activeID) }
 
     /// Make another profile the active one: its library, summaries and account replace this one's.
     func switchProfile(to id: UUID) {
@@ -321,6 +321,29 @@ final class TVModel {
         }
     }
 
+    /// The model that writes summaries and comment insights: the chosen provider with its paired key.
+    func makeReader() throws -> CloudReader {
+        guard let provider = activeProvider else { throw SummaryFailure.noProvider }
+        guard case .found(let key) = keys.read(provider) else { throw AIError.missingKey(provider) }
+        guard let model = chosenModels[provider], !model.isEmpty else { throw AIError.noModel(provider) }
+        return CloudReader(provider: provider, model: model, key: key, cloud: cloud)
+    }
+
+    /// Something the account does to a comment. Nil signed out, or when YouTube refuses it; an
+    /// answer of "signed out" marks the sign-in as ended.
+    func commentWrite<T: Sendable>(_ write: @escaping @Sendable (YouTubeMusic) async throws -> T) async -> T? {
+        let profile = roster.active
+        guard profile.isSignedIn, !profile.isExpired else { return nil }
+        do {
+            return try await write(music)
+        } catch MusicError.signedOut {
+            roster.update(profile.id) { $0.isExpired = true }
+            return nil
+        } catch {
+            return nil
+        }
+    }
+
     /// Starts a summary without waiting, for a card's menu; a failure is reported in `summaryNotice`.
     func summarizeInBackground(_ video: Video) {
         guard !summarizing.contains(video.id) else { return }
@@ -337,15 +360,12 @@ final class TVModel {
     /// Writes the video's summary, topic and main points from its transcript and keeps them. It is
     /// kept with the profile it was asked for in, even if another profile is chosen meanwhile.
     func summarize(_ video: Video) async throws {
-        guard let provider = activeProvider else { throw SummaryFailure.noProvider }
-        guard case .found(let key) = keys.read(provider) else { throw AIError.missingKey(provider) }
-        guard let model = chosenModels[provider], !model.isEmpty else { throw AIError.noModel(provider) }
+        let reader = try makeReader()
         guard !summarizing.contains(video.id) else { return }
         summarizing.insert(video.id)
         defer { summarizing.remove(video.id) }
         let askedIn = roster.activeID
         let folder = profileFolder
-        let reader = CloudReader(provider: provider, model: model, key: key, cloud: cloud)
         guard let transcript = try await transcript(of: video) else { throw SummaryFailure.noCaptions }
         let passages = transcript.paragraphs.map { IndexedTranscript.Passage(start: $0.start, text: $0.text) }
         let skipped = skipsSponsors ? await Self.sponsorTimes(of: video.id) : []
