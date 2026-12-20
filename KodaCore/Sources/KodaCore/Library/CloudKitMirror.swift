@@ -106,4 +106,73 @@ public nonisolated struct CloudKitMirror: Sendable {
         let result = try await database.modifyRecords(saving: records, deleting: [], savePolicy: .allKeys)
         for (_, saved) in result.saveResults { _ = try saved.get() }
     }
+
+    // MARK: Transcripts
+
+    /// Transcripts are many, and the same for every profile, so they have a zone of their own: one record per
+    /// video, named for it, holding the compressed file `TranscriptShare` makes. Asking for the changes since a
+    /// token returns only what is new, so a sync with nothing new reads nothing.
+    private static let transcriptZone = CKRecordZone.ID(zoneName: "KodaTranscripts")
+    private static let transcriptType = "Transcript"
+
+    /// Most transcripts moved in one go.
+    public static let transcriptBatch = 100
+
+    /// Whether an Apple TV has put its files here for `key`, so it is worth sending it transcripts.
+    public func hasAppleTV(key: String) async -> Bool {
+        ((try? await entries(of: key)) ?? []).contains { Self.device(of: $0.path).hasPrefix(Self.tvPrefix) }
+    }
+
+    /// Upload the transcripts in `files` (video to file) not yet in `sent`, and take away those in `sent` that
+    /// `files` no longer has. Returns the videos now held, to keep as `sent`.
+    public func pushTranscripts(_ files: [String: URL], sent: Set<String>) async throws -> Set<String> {
+        let fresh = files.keys.filter { !sent.contains($0) }.sorted().prefix(Self.transcriptBatch)
+        let gone = sent.subtracting(files.keys).sorted().prefix(Self.transcriptBatch)
+        guard !fresh.isEmpty || !gone.isEmpty else { return sent }
+        _ = try await database.save(CKRecordZone(zoneID: Self.transcriptZone))
+        let records = fresh.compactMap { video -> CKRecord? in
+            guard let url = files[video] else { return nil }
+            let record = CKRecord(recordType: Self.transcriptType, recordID: CKRecord.ID(recordName: video, zoneID: Self.transcriptZone))
+            record["file"] = CKAsset(fileURL: url)
+            return record
+        }
+        let result = try await database.modifyRecords(saving: records, deleting: gone.map { CKRecord.ID(recordName: $0, zoneID: Self.transcriptZone) },
+                                                      savePolicy: .changedKeys)
+        var held = sent
+        for (id, saved) in result.saveResults { if case .success = saved { held.insert(id.recordName) } }
+        for (id, deleted) in result.deleteResults { if case .success = deleted { held.remove(id.recordName) } }
+        return held
+    }
+
+    /// What changed in the transcripts since `token` (nil: from the start), at most `limit` at a time.
+    public struct TranscriptChanges: Sendable {
+        public var files: [String: Data] = [:]
+        public var removed: [String] = []
+        /// Where to carry on from, to keep as the next `token`.
+        public var token: Data?
+        public var more = false
+    }
+
+    public func pullTranscripts(since token: Data?, limit: Int = CloudKitMirror.transcriptBatch) async throws -> TranscriptChanges {
+        let from = token.flatMap { try? NSKeyedUnarchiver.unarchivedObject(ofClass: CKServerChangeToken.self, from: $0) }
+        let changes: (modificationResultsByID: [CKRecord.ID: Result<CKDatabase.RecordZoneChange.Modification, Error>],
+                      deletions: [CKDatabase.RecordZoneChange.Deletion], changeToken: CKServerChangeToken, moreComing: Bool)
+        do {
+            changes = try await database.recordZoneChanges(inZoneWith: Self.transcriptZone, since: from, desiredKeys: ["file"], resultsLimit: limit)
+        } catch let error as CKError where error.code == .zoneNotFound {
+            return TranscriptChanges(token: token)
+        } catch let error as CKError where error.code == .changeTokenExpired && from != nil {
+            return try await pullTranscripts(since: nil, limit: limit)
+        }
+        var result = TranscriptChanges()
+        for (id, change) in changes.modificationResultsByID {
+            guard case .success(let modification) = change, let url = (modification.record["file"] as? CKAsset)?.fileURL,
+                  let data = try? Data(contentsOf: url) else { continue }
+            result.files[id.recordName] = data
+        }
+        result.removed = changes.deletions.map(\.recordID.recordName)
+        result.token = try? NSKeyedArchiver.archivedData(withRootObject: changes.changeToken, requiringSecureCoding: true)
+        result.more = changes.moreComing
+        return result
+    }
 }

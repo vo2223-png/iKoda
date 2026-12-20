@@ -38,13 +38,27 @@ public nonisolated enum TranscriptShare {
         var taken = Set<String>()
         for (video, url) in shared(in: folder, except: device).sorted(by: { $0.key < $1.key }) where ids.contains(video) {
             guard taken.count < limit else { break }
-            guard let data = SyncFolder.data(at: url), let raw = try? (data as NSData).decompressed(using: .lzfse),
-                  let transcript = try? JSONDecoder().decode(IndexedTranscript.self, from: raw as Data),
-                  transcript.video.id == video else { continue }
-            TranscriptIndex.save(transcript, in: directory)
+            guard let data = SyncFolder.data(at: url), take(data, expecting: video, into: directory) else { continue }
             taken.insert(video)
         }
         return taken
+    }
+
+    /// Put one shared transcript (a compressed file's bytes) into `directory`'s index. False when it is
+    /// not a transcript of `id`.
+    @discardableResult
+    public static func take(_ data: Data, expecting id: String, into directory: URL) -> Bool {
+        guard let raw = try? (data as NSData).decompressed(using: .lzfse),
+              let transcript = try? JSONDecoder().decode(IndexedTranscript.self, from: raw as Data),
+              transcript.video.id == id else { return false }
+        TranscriptIndex.save(transcript, in: directory)
+        return true
+    }
+
+    /// The transcripts this device has shared, by video: what an Apple TV, which has no iCloud Drive,
+    /// is sent through CloudKit.
+    public static func ownFiles(in folder: URL, device: String) -> [String: URL] {
+        Dictionary(uniqueKeysWithValues: SyncFolder.files(in: place(folder, device: device), suffix: suffix).map { (id(of: $0), $0) })
     }
 
     /// Share what this device has read and no device shares yet (up to `limit`), and take away what it

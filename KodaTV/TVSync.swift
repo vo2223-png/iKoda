@@ -66,9 +66,31 @@ extension TVModel {
                 if changed, roster.activeID == profile.id { reloadDigests() }
             }
             try await mirror.push(key: key, from: folder, paths: [device + ".json", "ai/" + device + ".json"])
+            try await takeTranscripts(from: mirror)
             syncStatus = "Synced \(Date().formatted(.relative(presentation: .named)))."
         } catch {
             syncStatus = "Couldn't sync with iCloud: \(error.localizedDescription)"
+        }
+    }
+
+    /// The transcripts the listener's other devices have read, put into the index so the transcript, Skim,
+    /// Ask and search work on those videos without a request to YouTube. A few batches a sync: the rest
+    /// comes with the next.
+    private func takeTranscripts(from mirror: CloudKitMirror) async throws {
+        let directory = directory
+        // An index that was cleared starts over from the beginning.
+        let empty = await Task.detached { TranscriptIndex.indexedIds(in: directory).isEmpty }.value
+        var token = empty ? nil : TranscriptCloud.token(in: directory)
+        for _ in 0..<5 {
+            let changes = try await mirror.pullTranscripts(since: token)
+            await Task.detached(priority: .utility) {
+                let kept = TranscriptIndex.indexedIds(in: directory)
+                for (video, data) in changes.files where !kept.contains(video) { TranscriptShare.take(data, expecting: video, into: directory) }
+                for video in changes.removed { TranscriptIndex.remove(video, in: directory) }
+            }.value
+            token = changes.token
+            TranscriptCloud.setToken(token, in: directory)
+            if !changes.more { break }
         }
     }
 }

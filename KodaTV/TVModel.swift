@@ -305,12 +305,19 @@ final class TVModel {
     /// The video's captions as a transcript, kept for searching and summarizing; nil when it has none.
     func transcript(of video: Video) async throws -> Transcript? {
         if let kept = transcripts[video.id] { return kept }
+        // One read before, here or on another device, is not asked of YouTube again.
+        let folder = directory
+        let known = await Task.detached { TranscriptIndex.passages(of: video.id, in: folder) }.value
+        if let known {
+            guard let transcript = Transcript(kept: known) else { return nil }
+            transcripts[video.id] = transcript
+            return transcript
+        }
         let stream = try await stream(for: video.id)
         guard let track = CaptionTrack.preferred(in: stream.captionTracks, languages: Locale.preferredLanguages) else { return nil }
         let transcript = try await music.transcript(track)
         transcripts[video.id] = transcript
         let indexed = IndexedTranscript(video: video, transcript: transcript)
-        let folder = directory
         Task.detached { TranscriptIndex.save(indexed, in: folder) }
         return transcript
     }

@@ -7,6 +7,7 @@ struct TVLibraryView: View {
     @State private var summarized: [Video] = []
     @State private var playing: TVPlayRequest?
     @State private var account = Account()
+    @State private var isAmbient = false
 
     /// What the active profile's YouTube account keeps, read when the page opens.
     private struct Account {
@@ -21,6 +22,15 @@ struct TVLibraryView: View {
                 LazyVStack(alignment: .leading, spacing: 20) {
                     if model.library.watched.isEmpty, summarized.isEmpty, model.library.savedMoments.isEmpty {
                         TVStatus(message: "Videos you watch here, summaries you write and moments you save from a transcript collect in your Library.")
+                    }
+                    if !ambientItems.isEmpty {
+                        // As wide as the page, so Down from the tab bar lands on it wherever the focus was.
+                        HStack {
+                            Button("Ambient", systemImage: "sparkles.tv") { isAmbient = true }
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.leading, 8)
+                        .focusSection()
                     }
                     if !model.library.videoPlaylists.isEmpty { kodaPlaylists }
                     if !account.watchLater.isEmpty { TVShelfRow(title: "Watch Later", videos: account.watchLater) }
@@ -42,9 +52,23 @@ struct TVLibraryView: View {
             .navigationDestination(for: VideoPlaylistSummary.self) { TVPlaylistPage(playlist: $0) }
             .navigationDestination(for: VideoPlaylist.self) { TVKodaPlaylistPage(playlist: $0) }
             .fullScreenCover(item: $playing) { TVPlayerScreen(request: $0) }
+            .fullScreenCover(isPresented: $isAmbient) { TVAmbientView(items: ambientItems) }
         }
         .task(id: model.digests.count) { summarized = await model.summarizedVideos() }
         .task(id: model.roster.activeID) { await loadAccount() }
+    }
+
+    /// What the ambient screen shows: the moments saved and the main points of the summaries kept.
+    private var ambientItems: [TVAmbientView.Item] {
+        var items = model.library.savedMoments.map {
+            TVAmbientView.Item(id: $0.id.uuidString, video: $0.video, start: $0.start, text: $0.quote, label: "Saved moment")
+        }
+        for video in summarized {
+            for point in model.digests[video.id]?.points ?? [] {
+                items.append(.init(id: "\(video.id)@\(point.start)", video: video, start: point.start, text: point.text, label: "Key point"))
+            }
+        }
+        return items
     }
 
     private func loadAccount() async {

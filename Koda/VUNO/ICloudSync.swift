@@ -97,6 +97,18 @@ extension AppModel {
         guard await mirror.isAvailable() else { return }
         _ = try? await mirror.pull(key: key, into: folder, wanting: { $0.hasPrefix(CloudKitMirror.tvPrefix) })
         try? await mirror.push(key: key, from: folder, paths: [device + ".json", "ai/" + device + ".json"])
+        await sendTranscripts(to: mirror, folder: folder, key: key)
+    }
+
+    /// The transcripts this device has read, for an Apple TV to have without asking YouTube. Only once a TV
+    /// has joined, so nobody's iCloud holds them for nothing.
+    private func sendTranscripts(to mirror: CloudKitMirror, folder: URL, key: String) async {
+        guard let directory = library.directory, await mirror.hasAppleTV(key: key) else { return }
+        let device = sync.device
+        let files = await Task.detached(priority: .utility) { TranscriptShare.ownFiles(in: folder, device: device) }.value
+        let sent = TranscriptCloud.sent(in: directory)
+        guard let held = try? await mirror.pushTranscripts(files, sent: sent), held != sent else { return }
+        TranscriptCloud.setSent(held, in: directory)
     }
 
     /// What is not the library: the text the AI made, the transcripts and the settings.

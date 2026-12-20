@@ -31,6 +31,8 @@ struct TVPlayerScreen: View {
     @State private var failure: String?
     /// What the Info panel sees of the player; a new one for each video.
     @State private var control = TVPlayerControl()
+    /// What the listener's other devices are offered to take up.
+    @State private var handoff = TVHandoff()
 
     init(request: TVPlayRequest) {
         _current = State(initialValue: request)
@@ -43,6 +45,7 @@ struct TVPlayerScreen: View {
                 TVPlayerView(stream: stream, video: current.video, start: current.start, chapters: chapters, model: model, control: control, onProgress: { position, duration in
                     model.library.setProgress(position, of: duration, for: current.video.id)
                     model.touch()
+                    handoff.offer(current.video.id, at: position)
                 }, onFinish: playNext)
                 .id(current.id)
                 .ignoresSafeArea()
@@ -52,6 +55,7 @@ struct TVPlayerScreen: View {
                 ProgressView()
             }
         }
+        .onDisappear { handoff.end() }
         .task(id: current.id) {
             do {
                 stream = try await model.stream(for: current.video.id)
