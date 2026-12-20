@@ -975,6 +975,7 @@
 				DEVELOPMENT_TEAM = 5JAG6726NL;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "KodaTV-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Koda;
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
 				MARKETING_VERSION = 0.4;
@@ -1001,6 +1002,7 @@
 				DEVELOPMENT_TEAM = 5JAG6726NL;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "KodaTV-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Koda;
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
 				MARKETING_VERSION = 0.4;

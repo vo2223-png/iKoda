@@ -13,6 +13,12 @@
 			</array>
 		</dict>
 	</array>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Koda finds your Apple TV on this network so you can copy your library, summaries and AI keys to it. Nothing else on your network is read.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_kodapair._tcp</string>
+	</array>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Koda listens only while you search by voice.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>

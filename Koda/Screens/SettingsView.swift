@@ -675,6 +675,17 @@ struct BackupSettingsView: View {
             } footer: {
                 Text("Saves liked songs, playlists you made, saved albums, playlists and artists, history, stats and lyric timings to one file you can keep in Files or iCloud Drive.")
             }
+            #if os(iOS)
+            Section {
+                NavigationLink {
+                    PairAppleTVView()
+                } label: {
+                    Label("Pair Apple TV", systemImage: "appletv")
+                }
+            } footer: {
+                Text("Copies your library, summaries and AI keys to an Apple TV on this Wi-Fi, after you compare a code on both screens. Your YouTube sign-in is never sent.")
+            }
+            #endif
             Section {
                 Button {
                     importing = true

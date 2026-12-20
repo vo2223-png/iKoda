@@ -15,7 +15,7 @@ final class TVModel {
 
         var errorDescription: String? {
             switch self {
-            case .noProvider: "Summaries need your own AI provider. Add its API key in Koda on your iPhone or Mac, then choose it in Settings."
+            case .noProvider: "Summaries need your own AI provider. Pair with your iPhone in Settings to bring its API key here."
             case .noCaptions: "This video has no captions to read."
             case .empty: "The model didn't write a summary for this video."
             }
@@ -87,6 +87,22 @@ final class TVModel {
         let stream = try await music.videoStream(videoId)
         streams[videoId] = stream
         return stream
+    }
+
+    // MARK: Paired iPhone
+
+    /// What an iPhone handed over: its library is added to this one, its summaries are kept where this
+    /// Apple TV has none newer, and its AI keys are saved. Nothing here is removed.
+    @discardableResult
+    func receive(_ bundle: PairingBundle) -> Bool {
+        guard library.merge(pairedData: bundle.library) else { return false }
+        digests = PairingBundle.merging(digests, with: bundle.digests)
+        let folder = directory, kept = digests
+        Task.detached { VideoDigestStore.save(kept, in: folder) }
+        for (provider, key) in bundle.keys where provider.isCloud && !key.isEmpty { keys.save(key, for: provider) }
+        for (provider, name) in bundle.models where chosenModels[provider] == nil && !name.isEmpty { chooseModel(name, for: provider) }
+        refreshProviders()
+        return true
     }
 
     // MARK: Transcripts

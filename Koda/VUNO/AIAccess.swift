@@ -25,6 +25,15 @@ final class AIAccess {
 
     func hasKey(_ provider: AIProvider) -> Bool { saved.contains(provider) }
 
+    /// The keys held, for pairing an Apple TV. Read only when the person confirms the code on both screens.
+    func exportKeys() -> [AIProvider: String] {
+        var found: [AIProvider: String] = [:]
+        for provider in AIProvider.allCases where provider.isCloud {
+            if case .found(let key) = keys.read(provider) { found[provider] = key }
+        }
+        return found
+    }
+
     /// Keeps `key` for `provider`, false when it can't be stored.
     func save(_ key: String, for provider: AIProvider) -> Bool {
         let key = key.trimmingCharacters(in: .whitespacesAndNewlines)

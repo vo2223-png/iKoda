@@ -11,7 +11,7 @@ struct TVSettingsView: View {
             List {
                 Section {
                     if model.savedProviders.isEmpty {
-                        Text("Summaries are written by your own AI provider. Add its API key in Koda on your iPhone or Mac, and it appears here through iCloud Keychain. Apple Intelligence isn't available on Apple TV.")
+                        Text("Summaries are written by your own AI provider. Pair with your iPhone below to bring its API key here. Apple Intelligence isn't available on Apple TV.")
                             .foregroundStyle(.secondary)
                     } else {
                         Picker("Provider", selection: Binding(get: { model.activeProvider }, set: { model.providerChoice = $0 })) {
@@ -36,8 +36,15 @@ struct TVSettingsView: View {
                         Text("A video's transcript is sent to \(provider.host ?? provider.title) when you summarize it, and only then.")
                     }
                 }
+                Section {
+                    NavigationLink("Pair with iPhone") { TVPairView() }
+                } header: {
+                    Text("Your Library")
+                } footer: {
+                    Text("Copies your library, summaries and AI keys from your iPhone over your Wi-Fi. Your YouTube sign-in is never sent.")
+                }
                 Section("This Apple TV") {
-                    Text("History, summaries and saved moments are kept on this Apple TV only, and tvOS may clear them when space runs low. They don't sync with your iPhone or Mac yet.")
+                    Text("History, summaries and saved moments are kept on this Apple TV, and tvOS may clear them when space runs low. Pairing again brings them back from your iPhone.")
                         .foregroundStyle(.secondary)
                 }
             }
