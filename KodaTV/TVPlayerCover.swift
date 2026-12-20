@@ -16,6 +16,6 @@ private struct TVPlayerCover: ViewModifier {
         content.fullScreenCover(item: Binding(
             get: { (model.pageVideo != nil) == inPage ? model.playRequest : nil },
             set: { if $0 == nil { model.playRequest = nil } }
-        )) { TVPlayerScreen(request: $0) }
+        )) { TVPlayerScreen(request: $0).id($0.id) }
     }
 }

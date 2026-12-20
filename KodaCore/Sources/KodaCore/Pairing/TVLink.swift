@@ -1,0 +1,95 @@
+import CryptoKit
+import Foundation
+
+/// What an iPhone tells an Apple TV it has paired with: play this video, from here. Each pairing makes
+/// one secret key that both keep (in their Keychains), and every command is sealed with it, so only a
+/// phone that was paired in person, with the code compared on both screens, can start anything on the TV.
+nonisolated public enum TVLink {
+    public struct Command: Codable, Sendable, Equatable {
+        public var video: Video
+        /// Where to start, in seconds; zero is the beginning.
+        public var start: TimeInterval
+        public var sent: Date
+
+        public init(video: Video, start: TimeInterval = 0, sent: Date = Date()) {
+            self.video = video
+            self.start = start
+            self.sent = sent
+        }
+    }
+
+    public enum Failure: Error, Equatable { case cannotOpen, stale }
+
+    /// How a listening Apple TV is found on the network.
+    public static let serviceType = "_kodasend._tcp"
+    /// More than a command ever comes to, and little enough that a stranger can't fill memory.
+    public static let largestMessage = 64 * 1024
+    /// A command is good for this long, so one overheard on the network can't be played back later.
+    static let lifetime: TimeInterval = 60
+    /// How many phones one Apple TV remembers.
+    static let kept = 8
+
+    /// A new secret for one pairing.
+    public static func makeKey() -> Data {
+        SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) }
+    }
+
+    public static func seal(_ command: Command, key: Data) throws -> Data {
+        let plain = try JSONEncoder().encode(command)
+        guard let sealed = try AES.GCM.seal(plain, using: cipher(key)).combined else { throw Failure.cannotOpen }
+        return sealed
+    }
+
+    /// The command, if one of `keys` opens it and it is recent.
+    public static func open(_ sealed: Data, keys: [Data], now: Date = Date()) throws -> Command {
+        guard let box = try? AES.GCM.SealedBox(combined: sealed) else { throw Failure.cannotOpen }
+        for key in keys {
+            guard let plain = try? AES.GCM.open(box, using: cipher(key)),
+                  let command = try? JSONDecoder().decode(Command.self, from: plain) else { continue }
+            guard abs(now.timeIntervalSince(command.sent)) <= lifetime else { throw Failure.stale }
+            return command
+        }
+        throw Failure.cannotOpen
+    }
+
+    /// `keys` with `key` added, newest last; the oldest go first once there are more than an Apple TV keeps.
+    public static func adding(_ key: Data, to keys: [Data]) -> [Data] {
+        Array((keys.filter { $0 != key } + [key]).suffix(kept))
+    }
+
+    private static func cipher(_ key: Data) -> SymmetricKey {
+        HKDF<SHA256>.deriveKey(inputKeyMaterial: SymmetricKey(data: key), salt: Data(), info: Data("koda-send-1".utf8), outputByteCount: 32)
+    }
+}
+
+/// An Apple TV an iPhone has paired with: how it is named on the network, and the key they share.
+nonisolated public struct PairedAppleTV: Codable, Sendable, Identifiable, Equatable {
+    public var name: String
+    public var key: Data
+    public var id: String { name }
+
+    public init(name: String, key: Data) {
+        self.name = name
+        self.key = key
+    }
+}
+
+public extension PairedAppleTV {
+    private static let account = "paired-apple-tvs"
+
+    /// The Apple TVs this device is paired with, from the Keychain.
+    static func load() -> [PairedAppleTV] {
+        SecretStore.read(account).flatMap { try? JSONDecoder().decode([PairedAppleTV].self, from: $0) } ?? []
+    }
+
+    static func save(_ list: [PairedAppleTV]) {
+        if let data = try? JSONEncoder().encode(list) { SecretStore.write(data, account: account) }
+    }
+}
+
+public extension [PairedAppleTV] {
+    /// With this Apple TV added, or its key replaced if it was paired before.
+    func adding(_ tv: PairedAppleTV) -> [PairedAppleTV] {
+        filter { $0.name != tv.name } + [tv]
+    }
+}

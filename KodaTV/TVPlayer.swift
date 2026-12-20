@@ -14,13 +14,14 @@ struct TVPlayerScreen: View {
     let request: TVPlayRequest
     @Environment(TVModel.self) private var model
     @State private var stream: VideoStream?
+    @State private var chapters: [VideoChapter] = []
     @State private var failure: String?
 
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
             if let stream {
-                TVPlayerView(stream: stream, video: request.video, start: request.start) { position, duration in
+                TVPlayerView(stream: stream, video: request.video, start: request.start, chapters: chapters) { position, duration in
                     model.library.setProgress(position, of: duration, for: request.video.id)
                 }
                 .ignoresSafeArea()
@@ -38,6 +39,11 @@ struct TVPlayerScreen: View {
                 failure = error.localizedDescription
             }
         }
+        // The chapters come once the video is playing, so they never hold it up.
+        .task(id: stream != nil) {
+            guard stream != nil else { return }
+            chapters = (try? await model.music.watchPage(request.video.id).chapters) ?? []
+        }
     }
 }
 
@@ -45,6 +51,7 @@ private struct TVPlayerView: UIViewControllerRepresentable {
     let stream: VideoStream
     let video: Video
     let start: TimeInterval
+    let chapters: [VideoChapter]
     let onProgress: (TimeInterval, TimeInterval) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(onProgress: onProgress) }
@@ -63,7 +70,9 @@ private struct TVPlayerView: UIViewControllerRepresentable {
         return controller
     }
 
-    func updateUIViewController(_ controller: AVPlayerViewController, context: Context) {}
+    func updateUIViewController(_ controller: AVPlayerViewController, context: Context) {
+        context.coordinator.show(chapters, videoDuration: video.duration)
+    }
 
     static func dismantleUIViewController(_ controller: AVPlayerViewController, coordinator: Coordinator) {
         coordinator.stop()
@@ -74,6 +83,7 @@ private struct TVPlayerView: UIViewControllerRepresentable {
         private let onProgress: (TimeInterval, TimeInterval) -> Void
         private var player: AVPlayer?
         private var observer: Any?
+        private var shownChapters: [VideoChapter] = []
 
         init(onProgress: @escaping (TimeInterval, TimeInterval) -> Void) {
             self.onProgress = onProgress
@@ -89,6 +99,24 @@ private struct TVPlayerView: UIViewControllerRepresentable {
             } else {
                 player.play()
             }
+        }
+
+        /// Puts the chapters on the player's own bar, where the remote can step between them by name.
+        func show(_ chapters: [VideoChapter], videoDuration: TimeInterval?) {
+            guard chapters.count >= 2, chapters != shownChapters, let item = player?.currentItem else { return }
+            shownChapters = chapters
+            let known = item.duration.seconds
+            let total = known.isFinite && known > 0 ? known : (videoDuration ?? chapters[chapters.count - 1].start + 60)
+            let groups = chapters.indices.map { index -> AVTimedMetadataGroup in
+                let title = AVMutableMetadataItem()
+                title.identifier = .commonIdentifierTitle
+                title.value = chapters[index].title as NSString
+                title.extendedLanguageTag = "und"
+                let start = CMTime(seconds: chapters[index].start, preferredTimescale: 600)
+                let end = CMTime(seconds: max(chapters[index].start + 1, index + 1 < chapters.count ? chapters[index + 1].start : total), preferredTimescale: 600)
+                return AVTimedMetadataGroup(items: [title], timeRange: CMTimeRange(start: start, end: end))
+            }
+            item.navigationMarkerGroups = [AVNavigationMarkersGroup(title: nil, timedNavigationMarkers: groups)]
         }
 
         func report() {

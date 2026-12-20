@@ -3,6 +3,8 @@ import SwiftUI
 
 struct TVRootView: View {
     @Environment(TVModel.self) private var model
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var receiver: TVReceiver?
 
     var body: some View {
         TabView {
@@ -16,6 +18,18 @@ struct TVRootView: View {
         }
         .background(TVTheme.page.ignoresSafeArea())
         .tvPlayer(inPage: false)
+        .task {
+            let receiver = TVReceiver(model: model)
+            self.receiver = receiver
+            receiver.refresh(active: scenePhase == .active)
+        }
+        .onChange(of: scenePhase) { _, phase in
+            receiver?.refresh(active: phase == .active)
+            // The Top Shelf shows when the app is not, so what is left unfinished is written as it leaves.
+            if phase == .background { model.publishTopShelf() }
+        }
+        .onChange(of: model.links) { receiver?.refresh(active: scenePhase == .active) }
+        .onOpenURL { model.open($0) }
         .fullScreenCover(item: Bindable(model).pageVideo) { video in
             NavigationStack { TVVideoPage(video: video) }
                 .background(TVTheme.page.ignoresSafeArea())

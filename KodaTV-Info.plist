@@ -3,10 +3,22 @@
 <plist version="1.0">
 <dict>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Koda finds your iPhone on this network so you can copy your library, summaries and AI keys to this Apple TV.</string>
+	<string>Koda finds your iPhone on this network so you can copy your library, summaries and AI keys to this Apple TV, and so a paired iPhone can start a video here.</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_kodapair._tcp</string>
+		<string>_kodasend._tcp</string>
+	</array>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.vullnetosmani.koda.tv</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>kodatv</string>
+			</array>
+		</dict>
 	</array>
 </dict>
 </plist>

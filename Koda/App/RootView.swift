@@ -155,6 +155,12 @@ struct RootView: View {
             Text(model.copyError ?? "")
         }
         .sensoryFeedback(.success, trigger: model.transcriptCopies)
+        .alert("Couldn't Play on Apple TV", isPresented: Binding(get: { model.tvError != nil }, set: { if !$0 { model.tvError = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(model.tvError ?? "")
+        }
+        .sensoryFeedback(.success, trigger: model.tvSends)
         .alert("Couldn't Open Link", isPresented: Binding(get: { model.linkError != nil }, set: { if !$0 { model.linkError = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {

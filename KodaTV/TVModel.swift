@@ -1,5 +1,6 @@
 import KodaCore
 import SwiftUI
+import TVServices
 
 /// What the Apple TV app holds: its profiles (each with a library of its own, and a YouTube account
 /// when the iPhone sent one), and the transcripts and summaries made here.
@@ -40,6 +41,8 @@ final class TVModel {
     var playRequest: TVPlayRequest?
     /// The video whose page (summary, main points, transcript) is open, if any.
     var pageVideo: Video?
+    /// The secrets of the iPhones paired with this Apple TV, which let them start a video here (`TVLink`).
+    private(set) var links: [Data] = TVModel.loadLinks()
     /// The videos a summary is being written for, so a card or page can show it and not start a second.
     private(set) var summarizing: Set<String> = []
     /// Why a summary started from a card failed; shown once, then cleared.
@@ -238,7 +241,40 @@ final class TVModel {
         for (provider, key) in bundle.keys where provider.isCloud && !key.isEmpty { keys.save(key, for: provider) }
         for (provider, name) in bundle.models where chosenModels[provider] == nil && !name.isEmpty { chooseModel(name, for: provider) }
         refreshProviders()
+        if let link = bundle.link {
+            links = TVLink.adding(link, to: links)
+            if let data = try? JSONEncoder().encode(links) { SecretStore.write(data, account: Self.linksAccount) }
+        }
         return true
+    }
+
+    private static let linksAccount = "tv-links"
+
+    private static func loadLinks() -> [Data] {
+        SecretStore.read(linksAccount).flatMap { try? JSONDecoder().decode([Data].self, from: $0) } ?? []
+    }
+
+    // MARK: Starting a video from outside
+
+    /// Starts a video an iPhone sent, or a Top Shelf card named, from where it says.
+    func play(_ video: Video, from start: TimeInterval) {
+        playRequest = TVPlayRequest(video: video, start: start)
+    }
+
+    /// A `kodatv://play` link from a Top Shelf card.
+    func open(_ url: URL) {
+        guard let link = TopShelfFeed.parse(url) else { return }
+        play(library.watched.first { $0.id == link.videoID } ?? Video(id: link.videoID, title: ""), from: link.start)
+    }
+
+    /// Leaves the unfinished videos where the Top Shelf extension can show them on the home screen.
+    func publishTopShelf() {
+        let items = library.watched.compactMap { video -> TopShelfFeed.Item? in
+            guard let start = resumePoint(of: video), let fraction = fraction(of: video) else { return nil }
+            return TopShelfFeed.Item(id: video.id, title: video.title, channel: video.channel?.name, image: video.thumbnailURL, start: start, fraction: fraction)
+        }
+        TopShelfFeed(items: Array(items.prefix(12))).write()
+        TVTopShelfContentProvider.topShelfContentDidChange()
     }
 
     // MARK: Transcripts

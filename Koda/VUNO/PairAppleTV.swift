@@ -120,11 +120,15 @@ final class AppleTVPairer {
                     let chosen = app.settings.aiModel(for: provider)
                     if !chosen.isEmpty { models[provider] = chosen }
                 }
-                let bundle = PairingBundle(profiles: paired, keys: app.ai.exportKeys(), models: models)
+                // The secret this pairing makes lets this iPhone start videos on the TV later.
+                let link = TVLink.makeKey()
+                let bundle = PairingBundle(profiles: paired, keys: app.ai.exportKeys(), models: models, link: link)
                 let sealed = try session.seal(JSONEncoder().encode(bundle))
                 try await PairingChannel.send(sealed, on: connection)
                 let ack = try session.open(await PairingChannel.receive(on: connection))
                 guard ack == Data("ok".utf8) else { throw PairingCrypto.Failure.cannotOpen }
+                app.pairedAppleTVs = app.pairedAppleTVs.adding(PairedAppleTV(name: name, key: link))
+                PairedAppleTV.save(app.pairedAppleTVs)
                 stage = .done(name)
                 connection.cancel()
                 self.connection = nil
@@ -212,7 +216,7 @@ struct PairAppleTVView: View {
                     Label("Paired with \(name)", systemImage: "checkmark.circle.fill")
                         .foregroundStyle(.green)
                 } footer: {
-                    Text("The profiles you chose are on the Apple TV. Pair again any time to bring over what's new.")
+                    Text("The profiles you chose are on the Apple TV, and a video's menu now has Play on Apple TV. Pair again any time to bring over what's new.")
                 }
             case .failed(let message):
                 Section {

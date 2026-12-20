@@ -428,6 +428,9 @@ struct VideoMenuItems: View {
         if let notes = app.notes(for: video) {
             ShareLink(item: notes, subject: Text(video.title)) { Label("Export Notes", systemImage: "note.text") }
         }
+        #if os(iOS)
+        if !video.id.hasPrefix("placeholder") { PlayOnAppleTVMenu(video: video) }
+        #endif
         Divider()
         ShareLink(item: video.watchURL, subject: Text(video.title)) { Label("Share", systemImage: "square.and.arrow.up") }
         Button("Copy Link", systemImage: "link") { PlatformImages.copy(video.watchURL) }

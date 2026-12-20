@@ -41,10 +41,11 @@ nonisolated public enum PairingChannel {
         }
     }
 
-    public static func receive(on connection: NWConnection) async throws -> Data {
+    /// The next message, refused if it claims to be longer than `limit`.
+    public static func receive(on connection: NWConnection, limit: Int? = nil) async throws -> Data {
         let header = try await read(4, on: connection)
         let length = Int(header.withUnsafeBytes { UInt32(bigEndian: $0.loadUnaligned(as: UInt32.self)) })
-        guard length <= largest else { throw Failure.tooLarge }
+        guard length <= min(limit ?? largest, largest) else { throw Failure.tooLarge }
         return length == 0 ? Data() : try await read(length, on: connection)
     }
 

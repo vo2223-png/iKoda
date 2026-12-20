@@ -29,11 +29,14 @@ nonisolated public struct PairingBundle: Codable, Sendable {
     public var keys: [AIProvider: String]
     /// The model chosen for each provider.
     public var models: [AIProvider: String]
+    /// The secret this pairing makes, which lets the iPhone start videos on the TV later (`TVLink`).
+    public var link: Data?
 
-    public init(profiles: [PairedProfile], keys: [AIProvider: String], models: [AIProvider: String]) {
+    public init(profiles: [PairedProfile], keys: [AIProvider: String], models: [AIProvider: String], link: Data? = nil) {
         self.profiles = profiles
         self.keys = keys
         self.models = models
+        self.link = link
     }
 
     /// A summary the other side lacks is taken; where both have one, the newer stands.

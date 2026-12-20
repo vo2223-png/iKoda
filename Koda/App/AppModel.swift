@@ -74,6 +74,12 @@ final class AppModel {
     var copyError: String?
     /// Counts transcripts put on the clipboard, for a haptic (a menu closes before the answer arrives).
     var transcriptCopies = 0
+    /// The Apple TVs this iPhone is paired with, whose keys let it start a video there.
+    var pairedAppleTVs: [PairedAppleTV] = PairedAppleTV.load()
+    /// Why Play on Apple TV did not start the video, shown as an alert.
+    var tvError: String?
+    /// Counts videos started on an Apple TV, for a haptic.
+    var tvSends = 0
     /// The sheet that adds a profile, asked for from a toolbar menu, the profile page or the Mac's sidebar.
     var isAddingProfile = false
     /// The pane the Mac's Settings window should show when it next opens or is already open.

@@ -363,6 +363,9 @@ struct VideoWatchView: View {
             ShareLink(item: video.watchURL, subject: Text(shown.title)) { capsuleLabel("Share", systemImage: "square.and.arrow.up") }
                 .buttonStyle(.plain)
                 .glassEffect(.regular.interactive(), in: .capsule)
+            #if os(iOS)
+            PlayOnAppleTVMenu(video: shown, style: .capsule)
+            #endif
             if let notes = app.notes(for: shown, chapters: page.chapters) {
                 ShareLink(item: notes, subject: Text(shown.title)) { capsuleLabel("Notes", systemImage: "note.text") }
                     .buttonStyle(.plain)
