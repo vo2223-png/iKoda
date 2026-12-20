@@ -29,6 +29,8 @@ struct TVPlayerScreen: View {
     @State private var stream: VideoStream?
     @State private var chapters: [VideoChapter] = []
     @State private var failure: String?
+    /// What the Info panel sees of the player; a new one for each video.
+    @State private var control = TVPlayerControl()
 
     init(request: TVPlayRequest) {
         _current = State(initialValue: request)
@@ -38,8 +40,9 @@ struct TVPlayerScreen: View {
         ZStack {
             Color.black.ignoresSafeArea()
             if let stream {
-                TVPlayerView(stream: stream, video: current.video, start: current.start, chapters: chapters, onProgress: { position, duration in
+                TVPlayerView(stream: stream, video: current.video, start: current.start, chapters: chapters, model: model, control: control, onProgress: { position, duration in
                     model.library.setProgress(position, of: duration, for: current.video.id)
+                    model.touch()
                 }, onFinish: playNext)
                 .id(current.id)
                 .ignoresSafeArea()
@@ -53,6 +56,7 @@ struct TVPlayerScreen: View {
             do {
                 stream = try await model.stream(for: current.video.id)
                 model.library.recordWatch(current.video)
+                model.touch()
             } catch {
                 failure = error.localizedDescription
             }
@@ -72,6 +76,7 @@ struct TVPlayerScreen: View {
         stream = nil
         chapters = []
         failure = nil
+        control = TVPlayerControl()
         current = request
     }
 }
@@ -81,10 +86,12 @@ private struct TVPlayerView: UIViewControllerRepresentable {
     let video: Video
     let start: TimeInterval
     let chapters: [VideoChapter]
+    let model: TVModel
+    let control: TVPlayerControl
     let onProgress: (TimeInterval, TimeInterval) -> Void
     let onFinish: () -> Void
 
-    func makeCoordinator() -> Coordinator { Coordinator(onProgress: onProgress, onFinish: onFinish) }
+    func makeCoordinator() -> Coordinator { Coordinator(control: control, onProgress: onProgress, onFinish: onFinish) }
 
     func makeUIViewController(context: Context) -> AVPlayerViewController {
         let item = AVPlayerItem(url: stream.url)
@@ -96,6 +103,7 @@ private struct TVPlayerView: UIViewControllerRepresentable {
         let player = AVPlayer(playerItem: item)
         let controller = AVPlayerViewController()
         controller.player = player
+        controller.customInfoViewControllers = TVPlayerInfo.panels(video: video, model: model, control: control)
         context.coordinator.attach(player, start: start)
         return controller
     }
@@ -110,21 +118,32 @@ private struct TVPlayerView: UIViewControllerRepresentable {
 
     @MainActor
     final class Coordinator {
+        private let control: TVPlayerControl
         private let onProgress: (TimeInterval, TimeInterval) -> Void
         private let onFinish: () -> Void
         private var player: AVPlayer?
         private var observer: Any?
+        private var clock: Any?
         private var ended: Any?
         private var shownChapters: [VideoChapter] = []
 
-        init(onProgress: @escaping (TimeInterval, TimeInterval) -> Void, onFinish: @escaping () -> Void) {
+        init(control: TVPlayerControl, onProgress: @escaping (TimeInterval, TimeInterval) -> Void, onFinish: @escaping () -> Void) {
+            self.control = control
             self.onProgress = onProgress
             self.onFinish = onFinish
         }
 
         func attach(_ player: AVPlayer, start: TimeInterval) {
             self.player = player
+            control.attach(player)
             observer = player.addPeriodicTimeInterval(every: 10) { [weak self] in self?.report() }
+            // The Info panel follows the video, and Skim jumps over the gaps, off this clock.
+            clock = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.5, preferredTimescale: 600), queue: .main) { [weak self] time in
+                MainActor.assumeIsolated {
+                    guard let self, let item = self.player?.currentItem else { return }
+                    self.control.tick(time.seconds, duration: item.duration.seconds)
+                }
+            }
             ended = NotificationCenter.default.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: player.currentItem, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
                     self?.report()
@@ -167,8 +186,10 @@ private struct TVPlayerView: UIViewControllerRepresentable {
             report()
             player?.pause()
             if let observer { player?.removeTimeObserver(observer) }
+            if let clock { player?.removeTimeObserver(clock) }
             if let ended { NotificationCenter.default.removeObserver(ended) }
             observer = nil
+            clock = nil
             ended = nil
             player = nil
         }

@@ -23,6 +23,16 @@ nonisolated public enum TVLink {
     struct Update: Codable {
         var sent: Date
         var bundle: PairingBundle
+        /// When the phone last took what the TV gave back, by the TV's clock; nil if it never has.
+        var since: Date?
+    }
+
+    /// An update the TV opened: what the phone sent, when the phone last heard back, and the key that opened it,
+    /// which the TV seals its reply with.
+    public struct UpdateRequest: Sendable {
+        public var bundle: PairingBundle
+        public var since: Date?
+        public var key: Data
     }
 
     public enum Failure: Error, Equatable { case cannotOpen, stale }
@@ -51,25 +61,30 @@ nonisolated public enum TVLink {
 
     /// An update for an Apple TV, sealed with a key derived for updates, so a sealed command can never be
     /// taken for one. Only what pairing would carry minus the secrets goes: sign-ins and keys are removed here.
-    public static func sealUpdate(_ bundle: PairingBundle, key: Data, now: Date = Date()) throws -> Data {
+    public static func sealUpdate(_ bundle: PairingBundle, key: Data, since: Date? = nil, now: Date = Date()) throws -> Data {
         var bundle = bundle
         bundle.keys = [:]
         bundle.models = [:]
         bundle.link = nil
         bundle.profiles = bundle.profiles.map { var profile = $0; profile.cookies = nil; return profile }
-        let plain = try JSONEncoder().encode(Update(sent: now, bundle: bundle))
+        let plain = try JSONEncoder().encode(Update(sent: now, bundle: bundle, since: since))
         guard let sealed = try AES.GCM.seal(plain, using: cipher(key, info: updateInfo)).combined else { throw Failure.cannotOpen }
         return sealed
     }
 
     /// The update, if one of `keys` opens it and it is recent.
     public static func openUpdate(_ sealed: Data, keys: [Data], now: Date = Date()) throws -> PairingBundle {
+        try openUpdateRequest(sealed, keys: keys, now: now).bundle
+    }
+
+    /// The update with the key that opened it and when the phone last heard back.
+    public static func openUpdateRequest(_ sealed: Data, keys: [Data], now: Date = Date()) throws -> UpdateRequest {
         guard let box = try? AES.GCM.SealedBox(combined: sealed) else { throw Failure.cannotOpen }
         for key in keys {
             guard let plain = try? AES.GCM.open(box, using: cipher(key, info: updateInfo)),
                   let update = try? JSONDecoder().decode(Update.self, from: plain) else { continue }
             guard abs(now.timeIntervalSince(update.sent)) <= updateLifetime else { throw Failure.stale }
-            return update.bundle
+            return UpdateRequest(bundle: update.bundle, since: update.since, key: key)
         }
         throw Failure.cannotOpen
     }
@@ -95,7 +110,7 @@ nonisolated public enum TVLink {
     static let updateLifetime: TimeInterval = 300
     private static let updateInfo = "koda-update-1"
 
-    private static func cipher(_ key: Data, info: String = "koda-send-1") -> SymmetricKey {
+    static func cipher(_ key: Data, info: String = "koda-send-1") -> SymmetricKey {
         HKDF<SHA256>.deriveKey(inputKeyMaterial: SymmetricKey(data: key), salt: Data(), info: Data(info.utf8), outputByteCount: 32)
     }
 }

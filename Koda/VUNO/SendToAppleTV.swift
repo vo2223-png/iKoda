@@ -34,16 +34,23 @@ enum AppleTVSender {
         }
     }
 
-    /// Hands an Apple TV its profiles again, sealed with the key they share. Nothing secret goes in it.
-    static func update(_ bundle: PairingBundle, to tv: PairedAppleTV) async throws {
+    /// What an Apple TV did since the phone last heard, and when it said so by its own clock.
+    typealias News = (profiles: [TVLink.ReturnedProfile], sent: Date)
+
+    /// Hands an Apple TV its profiles again (none, to only ask), sealed with the key they share; nothing
+    /// secret goes in it. The TV answers with what was done on it since `since`, if anything.
+    static func update(_ bundle: PairingBundle, since: Date?, to tv: PairedAppleTV) async throws -> News? {
         let endpoint = try await find(tv.name, type: TVLink.updateServiceType)
         let connection = NWConnection(to: endpoint, using: .tcp)
         defer { connection.cancel() }
         do {
             try await PairingChannel.connect(connection)
-            try await PairingChannel.send(TVLink.sealUpdate(bundle, key: tv.key), on: connection)
+            try await PairingChannel.send(TVLink.sealUpdate(bundle, key: tv.key, since: since), on: connection)
             let reply = try await PairingChannel.receive(on: connection, limit: 16)
             guard reply == Data("ok".utf8) else { throw Failure.refused(tv.name) }
+            // A TV that has news sends it next; an older one just hangs up, which is no news.
+            guard let sealed = try? await PairingChannel.receive(on: connection, limit: 32 * 1024 * 1024), !sealed.isEmpty else { return nil }
+            return try? TVLink.openReturn(sealed, key: tv.key)
         } catch let failure as Failure {
             throw failure
         } catch {
@@ -74,15 +81,17 @@ enum AppleTVSender {
 }
 
 extension AppModel {
-    /// Brings each paired Apple TV up to date with the profiles it was given, when it is on and
-    /// reachable. Quietly: a TV that isn't there is tried again a few minutes later, one that took the
-    /// update is left for a quarter of an hour.
+    /// Brings each paired Apple TV up to date with the profiles it was given, and takes what was done on
+    /// it, when it is on and reachable. Quietly: a TV that isn't there is tried again a few minutes later.
+    /// The profiles go every quarter of an hour; between those the phone only asks what was done on the
+    /// TV, every couple of minutes, which costs almost nothing.
     func updateAppleTVs() {
         guard settings.keepsAppleTVsUpToDate, !tvUpdating else { return }
         let now = Date()
+        let defaults = UserDefaults.standard
         let due = pairedAppleTVs.filter { tv in
             guard tv.profiles?.isEmpty == false else { return false }
-            return (UserDefaults.standard.object(forKey: Self.updateKey(tv)) as? Date ?? .distantPast) <= now
+            return (defaults.object(forKey: Self.updateKey(tv)) as? Date ?? .distantPast) <= now
         }
         guard !due.isEmpty else { return }
         tvUpdating = true
@@ -90,16 +99,47 @@ extension AppModel {
             defer { tvUpdating = false }
             for tv in due {
                 var next = now.addingTimeInterval(5 * 60)
-                if let ids = tv.profiles, let paired = try? await pairedProfiles(Set(ids), withSignIn: []), !paired.isEmpty,
-                   (try? await AppleTVSender.update(PairingBundle(profiles: paired, keys: [:], models: [:]), to: tv)) != nil {
-                    next = Date().addingTimeInterval(15 * 60)
+                let pushing = (defaults.object(forKey: Self.pushKey(tv)) as? Date ?? .distantPast) <= now
+                var bundle = PairingBundle(profiles: [], keys: [:], models: [:])
+                if pushing, let ids = tv.profiles, let paired = try? await pairedProfiles(Set(ids), withSignIn: []) { bundle.profiles = paired }
+                if !pushing || !bundle.profiles.isEmpty {
+                    do {
+                        let news = try await AppleTVSender.update(bundle, since: defaults.object(forKey: Self.heardKey(tv)) as? Date, to: tv)
+                        next = Date().addingTimeInterval(2 * 60)
+                        if pushing { defaults.set(Date().addingTimeInterval(15 * 60), forKey: Self.pushKey(tv)) }
+                        if let news {
+                            await mergeAppleTVNews(news.profiles)
+                            // A little earlier than it said, so something done while it was sealing isn't missed.
+                            defaults.set(news.sent.addingTimeInterval(-5), forKey: Self.heardKey(tv))
+                        }
+                    } catch {}
                 }
-                UserDefaults.standard.set(next, forKey: Self.updateKey(tv))
+                defaults.set(next, forKey: Self.updateKey(tv))
             }
         }
     }
 
+    /// Takes in what an Apple TV did: where videos were left, moments, summaries. It only adds; the
+    /// profiles the TV has that this phone doesn't are left.
+    private func mergeAppleTVNews(_ news: [TVLink.ReturnedProfile]) async {
+        for item in news where roster.profile(item.id) != nil {
+            let isActive = item.id == roster.activeID
+            let folder = isActive ? (library.directory ?? roster.folder(for: item.id)) : roster.folder(for: item.id)
+            if let data = item.library {
+                if isActive { library.merge(pairedData: data) } else { Library(directory: folder).merge(pairedData: data) }
+            }
+            guard !item.digests.isEmpty else { continue }
+            let written = item.digests
+            await Task.detached(priority: .utility) {
+                VideoDigestStore.save(PairingBundle.merging(VideoDigestStore.load(in: folder), with: written), in: folder)
+            }.value
+            if isActive, !digests.isRunning, !chapterDigests.isRunning { await digests.load(folder) }
+        }
+    }
+
     private static func updateKey(_ tv: PairedAppleTV) -> String { "koda.tv.nextUpdate." + tv.name }
+    private static func pushKey(_ tv: PairedAppleTV) -> String { "koda.tv.nextPush." + tv.name }
+    private static func heardKey(_ tv: PairedAppleTV) -> String { "koda.tv.heard." + tv.name }
 
     /// Starts a video on a paired Apple TV: where it was left, or where it is now if it's the one playing.
     func playOnAppleTV(_ video: Video, on tv: PairedAppleTV) {

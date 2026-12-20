@@ -4,8 +4,12 @@ import SwiftUI
 /// Ask a video a question and read the answer, as the iPhone does. The question is typed or, with the
 /// Siri Remote, dictated: the microphone on the tvOS keyboard fills the field. The answer comes from the
 /// video's own transcript, written by the paired AI provider, with the moments it rests on to play from.
+///
+/// In the player's Info panel it is given the player's control: it then asks about the moment the video is
+/// paused at, from the transcript just before it, and a moment in the answer plays from there.
 struct TVAskView: View {
     let video: Video
+    var control: TVPlayerControl?
     @Environment(TVModel.self) private var model
     @State private var question = ""
     @State private var exchanges: [Exchange] = []
@@ -26,8 +30,12 @@ struct TVAskView: View {
         List {
             Section {
                 if canAsk {
-                    TextField("Ask about this video", text: $question)
+                    TextField(control == nil ? "Ask about this video" : "Ask about this moment", text: $question)
                         .onSubmit(ask)
+                    if control != nil {
+                        Text("Uses the transcript just before where the video is when you ask. Sent to your AI provider.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                 } else {
                     Text("Asking needs an AI provider. Pair with your iPhone in Settings to bring yours.")
                         .foregroundStyle(.secondary)
@@ -39,7 +47,9 @@ struct TVAskView: View {
                         .foregroundStyle(exchange.answer.text.isEmpty ? .secondary : .primary)
                     if let failure = exchange.failure { Text(failure).foregroundStyle(.secondary) }
                     ForEach(exchange.answer.moments) { moment in
-                        Button { model.playRequest = TVPlayRequest(video: video, start: moment.start) } label: {
+                        Button {
+                            if let control { control.seek(to: moment.start) } else { model.playRequest = TVPlayRequest(video: video, start: moment.start) }
+                        } label: {
                             HStack(alignment: .top, spacing: 30) {
                                 Text(clock(moment.start)).monospacedDigit().foregroundStyle(.secondary).frame(width: 100, alignment: .leading)
                                 Text(moment.title).multilineTextAlignment(.leading)
@@ -65,6 +75,9 @@ struct TVAskView: View {
         // One question at a time: the next waits for the answer being written.
         guard !text.isEmpty, !exchanges.contains(where: \.isWorking) else { return }
         question = ""
+        // Asked from the player: the video stops, and the answer comes from the lines around it.
+        let around = control?.time
+        control?.pause()
         exchanges.insert(Exchange(question: text), at: 0)
         let id = exchanges[0].id
         asking = Task {
@@ -78,7 +91,12 @@ struct TVAskView: View {
                     update { $0.failure = "This video has no captions to read." }
                     return
                 }
-                for try await step in TranscriptAssistant.ask(.question(text), transcript: transcript, language: Locale.current.language, reader: reader) {
+                var reading = transcript
+                if let around {
+                    let near = transcript.clipped(around: around)
+                    if !near.paragraphs.isEmpty { reading = near }
+                }
+                for try await step in TranscriptAssistant.ask(.question(text), transcript: reading, language: Locale.current.language, reader: reader) {
                     switch step {
                     case .reading(let done, let total): update { $0.reading = (done, total) }
                     case .answer(let answer): update { $0.reading = nil; $0.answer = answer }

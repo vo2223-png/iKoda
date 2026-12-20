@@ -117,6 +117,14 @@ public struct Transcript: Sendable, Hashable {
         paragraphs.map(\.text).filter { !$0.isEmpty }.joined(separator: "\n\n")
     }
 
+    /// Only the passages near a moment: from `before` seconds ahead of it to `after` seconds past it,
+    /// for a question about what was just said.
+    public func clipped(around seconds: TimeInterval, before: TimeInterval = 150, after: TimeInterval = 30) -> Transcript {
+        var near = self
+        near.paragraphs = paragraphs.filter { $0.start >= seconds - before && $0.start <= seconds + after }
+        return near
+    }
+
     public func paragraphIndex(at seconds: TimeInterval) -> Int? {
         var low = 0, high = paragraphs.count
         while low < high {

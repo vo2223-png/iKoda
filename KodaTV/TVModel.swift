@@ -94,7 +94,7 @@ final class TVModel {
             try? FileManager.default.moveItem(at: oldHistory, to: newHistory)
         }
         library = Library(directory: first)
-        library.deviceName = "Apple TV"
+        library.deviceName = Self.deviceName
         keys = AIKeyStore(directory: folder)
         providerChoice = defaults.string(forKey: "tv.provider").flatMap(AIProvider.init(rawValue:))
         detail = defaults.string(forKey: "tv.detail").flatMap(DigestDetail.init(rawValue:)) ?? .standard
@@ -292,6 +292,35 @@ final class TVModel {
         return transcript
     }
 
+    // MARK: What the phone hears back
+
+    /// What the videos this Apple TV plays call it, so the iPhone can say "Continue on Apple TV".
+    static let deviceName = "Apple TV"
+
+    /// When something a paired iPhone would want last changed here: a video played, a moment saved, a
+    /// summary written. Kept, so it survives the app being closed.
+    var changedAt: Date { defaults.object(forKey: "tv.changedAt") as? Date ?? .distantPast }
+
+    func touch() { defaults.set(Date(), forKey: "tv.changedAt") }
+
+    /// What was done here after `since`, profile by profile, for the iPhone that asks: where videos were
+    /// left, moments saved, summaries written. Only profiles with news are listed.
+    func returned(since: Date?) async -> [TVLink.ReturnedProfile] {
+        let cutoff = since ?? .distantPast
+        var news: [TVLink.ReturnedProfile] = []
+        for profile in roster.profiles {
+            let folder = roster.folder(for: profile.id)
+            let isActive = profile.id == roster.activeID
+            let source = isActive ? library : Library(directory: folder)
+            let written = isActive ? digests : await Task.detached { VideoDigestStore.load(in: folder) }.value
+            let fresh = written.filter { $0.value.made > cutoff }
+            let data = source.returnData(device: Self.deviceName, since: cutoff)
+            guard data != nil || !fresh.isEmpty else { continue }
+            news.append(TVLink.ReturnedProfile(id: profile.id, library: data, digests: fresh))
+        }
+        return news
+    }
+
     // MARK: Summaries
 
     var activeProvider: AIProvider? {
@@ -371,6 +400,7 @@ final class TVModel {
         let skipped = skipsSponsors ? await Self.sponsorTimes(of: video.id) : []
         guard let digest = try await VideoDigester.digest(of: video, passages: passages, reader: reader,
                                                           detail: detail, skipping: skipped) else { throw SummaryFailure.empty }
+        touch()
         if roster.activeID == askedIn {
             digests[video.id] = digest
             let kept = digests
@@ -393,7 +423,7 @@ final class TVModel {
         }.value
     }
 
-    private static func sponsorTimes(of videoId: String) async -> [ClosedRange<TimeInterval>] {
+    static func sponsorTimes(of videoId: String) async -> [ClosedRange<TimeInterval>] {
         let skipped: Set<SponsorSegment.Category> = [.sponsor, .selfpromo, .interaction]
         return await SponsorBlock.segments(for: videoId)
             .filter { skipped.contains($0.category) && $0.end >= $0.start }

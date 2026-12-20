@@ -46,6 +46,7 @@ struct TVTranscriptView: View {
                 .contextMenu {
                     Button("Save Moment", systemImage: "bookmark") {
                         model.library.saveMoment(video, at: paragraph.start, quote: paragraph.text)
+                        model.touch()
                     }
                 }
             }

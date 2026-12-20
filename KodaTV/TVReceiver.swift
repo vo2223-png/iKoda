@@ -57,13 +57,20 @@ final class TVReceiver {
         do {
             try await PairingChannel.connect(connection)
             let sealed = try await PairingChannel.receive(on: connection)
+            let request: TVLink.UpdateRequest
             do {
-                let bundle = try TVLink.openUpdate(sealed, keys: model.links)
-                guard model.receive(bundle) else { throw TVLink.Failure.cannotOpen }
+                request = try TVLink.openUpdateRequest(sealed, keys: model.links)
+                // A phone with nothing new to give still asks, to hear what was done here.
+                if !request.bundle.profiles.isEmpty, !model.receive(request.bundle) { throw TVLink.Failure.cannotOpen }
                 try await PairingChannel.send(Data("ok".utf8), on: connection)
             } catch {
                 try? await PairingChannel.send(Data("no".utf8), on: connection)
+                return
             }
+            // Then what was done here since the phone last heard: nothing if nothing was, sealed with the phone's key if so.
+            let news = request.since.map { model.changedAt > $0 } ?? true ? await model.returned(since: request.since) : []
+            let reply = news.isEmpty ? Data() : (try? TVLink.sealReturn(news, key: request.key)) ?? Data()
+            try? await PairingChannel.send(reply, on: connection)
         } catch {}
     }
 
