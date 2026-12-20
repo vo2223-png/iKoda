@@ -29,6 +29,9 @@ public struct KodaProfile: Identifiable, Hashable, Codable, Sendable {
     /// The account's own picture, from Google.
     public var accountPhoto: URL?
     public var datasyncId: String?
+    /// What names this profile's synced library: a signed-in profile is the same on every device by its
+    /// account, and the others share one.
+    public var syncKey: String { LibrarySync.safeName(datasyncId.map { "account-" + $0 } ?? "device") }
     public var avatar: KodaAvatar
     public var picture: Picture
     /// Bumped with each new photo, so an image cached under the old one isn't shown.

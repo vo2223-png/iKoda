@@ -54,6 +54,12 @@ final class TVModel {
         let message: String
     }
 
+    /// Read the active profile's summaries again, after a sync wrote them.
+    func reloadDigests() {
+        let folder = profileFolder
+        Task { digests = await Task.detached { VideoDigestStore.load(in: folder) }.value }
+    }
+
     var providerChoice: AIProvider? {
         didSet { defaults.set(providerChoice?.rawValue, forKey: "tv.provider") }
     }
@@ -64,6 +70,19 @@ final class TVModel {
         didSet { defaults.set(skipsSponsors, forKey: "tv.skipsSponsors") }
     }
     private(set) var chosenModels: [AIProvider: String] = [:]
+    /// Whether this Apple TV keeps the active profile level with the listener's other devices through
+    /// CloudKit (`TVSync.swift`).
+    var syncsWithICloud: Bool {
+        didSet {
+            defaults.set(syncsWithICloud, forKey: "tv.syncsWithICloud")
+            if syncsWithICloud { startSync() } else { stopSync() }
+        }
+    }
+    var syncStatus = "Waiting to sync."
+    /// Merges the library with the other devices' files, as it does through iCloud Drive on the iPhone.
+    @ObservationIgnored let librarySync: LibrarySync
+    @ObservationIgnored var syncLoop: Task<Void, Never>?
+    @ObservationIgnored var isSyncing = false
 
     @ObservationIgnored private let keychain: AccountKeychain
     @ObservationIgnored private let keys: AIKeyStore
@@ -95,6 +114,8 @@ final class TVModel {
         }
         library = Library(directory: first)
         library.deviceName = Self.deviceName
+        librarySync = LibrarySync(library: library, deviceID: Self.syncDevice)
+        syncsWithICloud = UserDefaults.standard.bool(forKey: "tv.syncsWithICloud")
         keys = AIKeyStore(directory: folder)
         providerChoice = defaults.string(forKey: "tv.provider").flatMap(AIProvider.init(rawValue:))
         detail = defaults.string(forKey: "tv.detail").flatMap(DigestDetail.init(rawValue:)) ?? .standard
@@ -106,6 +127,7 @@ final class TVModel {
         Task { digests = await Task.detached { VideoDigestStore.load(in: first) }.value }
         let active = roster.active
         Task { await activateSession(for: active) }
+        if syncsWithICloud { startSync() }
         let verdicts = music.accounts.verdicts
         Task { [weak self] in
             for await verdict in verdicts { self?.apply(verdict) }
@@ -130,6 +152,7 @@ final class TVModel {
         digests = VideoDigestStore.load(in: roster.folder(for: id))
         roster.setActive(id)
         streams = [:]
+        if syncsWithICloud { Task { await syncOnce() } }
         Task {
             await activateSession(for: profile)
             if leaving.isSignedIn || profile.isSignedIn { await music.renewVisitorIdentity() }

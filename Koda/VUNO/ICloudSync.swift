@@ -68,7 +68,7 @@ extension AppModel {
     }
 
     /// A signed-in profile is the same on every device by its account; the others share one folder.
-    private static func syncKey(of profile: KodaProfile) -> String { profile.datasyncId.map { "account-" + $0 } ?? "device" }
+    private static func syncKey(of profile: KodaProfile) -> String { profile.syncKey }
 
     /// Where the transcripts the devices have read are shared, when this profile syncs.
     func transcriptShareFolder() async -> URL? {
@@ -86,6 +86,17 @@ extension AppModel {
         guard roster.activeID == profile.id else { return }
         await sync.sync(in: folder)
         await syncExtras(in: folder, of: profile.id)
+        await bridgeToAppleTV(folder: folder, key: profile.syncKey)
+    }
+
+    /// An Apple TV has no iCloud Drive, so it meets the other devices in CloudKit: this device puts its
+    /// own files there and brings an Apple TV's files into the folder its other devices share.
+    private func bridgeToAppleTV(folder: URL, key: String) async {
+        let device = sync.device
+        let mirror = CloudKitMirror()
+        guard await mirror.isAvailable() else { return }
+        _ = try? await mirror.pull(key: key, into: folder, wanting: { $0.hasPrefix(CloudKitMirror.tvPrefix) })
+        try? await mirror.push(key: key, from: folder, paths: [device + ".json", "ai/" + device + ".json"])
     }
 
     /// What is not the library: the text the AI made, the transcripts and the settings.

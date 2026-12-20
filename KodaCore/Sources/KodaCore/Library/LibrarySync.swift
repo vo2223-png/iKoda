@@ -189,10 +189,15 @@ public final class LibrarySync {
         status = written ? .synced(now) : .unavailable("Couldn't write to iCloud.")
     }
 
+    /// `key` as a name that is safe in a folder and in a CloudKit record name.
+    public nonisolated static func safeName(_ key: String) -> String {
+        String(key.unicodeScalars.map { CharacterSet.alphanumerics.contains($0) || $0 == "-" ? Character($0) : "_" })
+    }
+
     /// The folder iCloud syncs for `key`, or nil without iCloud: signed out, iCloud Drive off for Koda,
     /// or an app signed without the capability. Asks the system off the main thread, which it may take a while to answer.
     public nonisolated static func iCloudFolder(key: String) async -> URL? {
-        let safe = String(key.unicodeScalars.map { CharacterSet.alphanumerics.contains($0) || $0 == "-" ? Character($0) : "_" })
+        let safe = safeName(key)
         return await Task.detached(priority: .utility) { () -> URL? in
             guard let root = FileManager.default.url(forUbiquityContainerIdentifier: nil) else { return nil }
             let folder = root.appending(path: "Sync/\(safe)")

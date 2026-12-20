@@ -30,6 +30,8 @@ private struct TVInfoSummary: View {
     let video: Video
     let control: TVPlayerControl
     @Environment(TVModel.self) private var model
+    /// One line for each chapter, written on the iPhone and brought here by iCloud sync.
+    @State private var chapters: ChapterSummaries?
 
     var body: some View {
         ScrollView {
@@ -46,6 +48,7 @@ private struct TVInfoSummary: View {
                         }
                         .buttonStyle(.card)
                     }
+                    chapterLines
                 } else if model.summarizing.contains(video.id) {
                     HStack(spacing: 16) { ProgressView(); Text("Writing the summary…").foregroundStyle(.secondary) }
                 } else if model.activeProvider != nil {
@@ -55,6 +58,26 @@ private struct TVInfoSummary: View {
                 }
             }
             .padding(.horizontal, 60).padding(.vertical, 20)
+        }
+        .task(id: model.digests[video.id]?.made) {
+            let folder = model.profileFolder, id = video.id
+            chapters = await Task.detached { ChapterSummaryStore.load(in: folder)[id] }.value
+        }
+    }
+
+    @ViewBuilder private var chapterLines: some View {
+        if let chapters, !chapters.starts.isEmpty {
+            Text("By chapter").font(.headline).padding(.top, 12)
+            ForEach(Array(zip(chapters.starts, chapters.lines).enumerated()), id: \.offset) { _, entry in
+                Button { control.seek(to: entry.0) } label: {
+                    HStack(alignment: .top, spacing: 24) {
+                        Text(clock(entry.0)).monospacedDigit().foregroundStyle(.secondary).frame(width: 100, alignment: .leading)
+                        Text(entry.1).multilineTextAlignment(.leading)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .buttonStyle(.card)
+            }
         }
     }
 }
@@ -68,6 +91,8 @@ private struct TVInfoTranscript: View {
     @State private var phase = Phase.loading
     @State private var sponsors: [ClosedRange<TimeInterval>] = []
     @FocusState private var focused: Int?
+    /// The time of the moment just saved, so the button can say so.
+    @State private var saved: TimeInterval?
 
     private enum Phase { case loading, ready(Transcript), noCaptions, failed(String) }
 
@@ -84,7 +109,7 @@ private struct TVInfoTranscript: View {
         let current = transcript.paragraphIndex(at: control.time)
         return ScrollViewReader { proxy in
             VStack(alignment: .leading, spacing: 0) {
-                skimBar
+                skimBar(transcript, current: current)
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 8) {
                         ForEach(transcript.paragraphs) { paragraph in
@@ -93,14 +118,16 @@ private struct TVInfoTranscript: View {
                     }
                     .padding(.horizontal, 60).padding(.vertical, 12)
                 }
+                .focusSection()
             }
             .onAppear {
                 if let current { focused = current; proxy.scrollTo(current, anchor: .center) }
             }
-            // Focus goes with the video unless the viewer has moved off the line that was playing.
+            // Focus goes with the video only while it is on the line that was playing; once the viewer has
+            // moved off it, to another line, the tabs or the buttons above, it stays where they put it.
             .onChange(of: current) { old, new in
-                guard let new else { return }
-                if focused == nil || focused == old {
+                guard let new, let old else { return }
+                if focused == old {
                     focused = new
                     withAnimation { proxy.scrollTo(new, anchor: .center) }
                 }
@@ -123,6 +150,14 @@ private struct TVInfoTranscript: View {
             .opacity(skipped ? 0.45 : 1)
         }
         .buttonStyle(.card)
+        .contextMenu {
+            Button("Save Moment", systemImage: "bookmark") { keep(paragraph) }
+            if control.isSkimming {
+                Button("Stop Skim", systemImage: "bolt.slash") { control.stopSkim() }
+            } else if let plan = skimPlan {
+                Button("Skim · \(minutes(plan.total)) min", systemImage: "bolt") { control.startSkim(plan) }
+            }
+        }
         .focused($focused, equals: paragraph.id)
         .id(paragraph.id)
     }
@@ -137,8 +172,9 @@ private struct TVInfoTranscript: View {
         return plan.isEmpty ? nil : plan
     }
 
-    private var skimBar: some View {
+    private func skimBar(_ transcript: Transcript, current: Int?) -> some View {
         HStack(spacing: 24) {
+            saveButton(transcript, current: current)
             if control.isSkimming {
                 Button("Stop Skim", systemImage: "bolt.slash") { control.stopSkim() }
                 Text("Playing the passages behind the main points. Made by AI, so it can miss things.").font(.caption).foregroundStyle(.secondary)
@@ -152,6 +188,24 @@ private struct TVInfoTranscript: View {
             }
         }
         .padding(.horizontal, 60).padding(.top, 12)
+        // Its own focus section, so Down from the tabs lands on these buttons and not on a line below them.
+        .focusSection()
+    }
+
+    /// Keeps the line now playing, with its time, as a saved moment.
+    private func saveButton(_ transcript: Transcript, current: Int?) -> some View {
+        let paragraph = current.flatMap { transcript.paragraphs.indices.contains($0) ? transcript.paragraphs[$0] : nil }
+        let done = paragraph.map { saved == $0.start } ?? false
+        return Button(done ? "Saved" : "Save Moment", systemImage: done ? "checkmark" : "bookmark") {
+            if let paragraph { keep(paragraph) }
+        }
+        .disabled(paragraph == nil || done)
+    }
+
+    private func keep(_ paragraph: TranscriptParagraph) {
+        model.library.saveMoment(video, at: paragraph.start, quote: paragraph.text)
+        model.touch()
+        saved = paragraph.start
     }
 
     private func minutes(_ seconds: TimeInterval) -> Int { max(1, Int((seconds / 60).rounded())) }

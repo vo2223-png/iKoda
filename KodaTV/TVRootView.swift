@@ -25,6 +25,7 @@ struct TVRootView: View {
         }
         .onChange(of: scenePhase) { _, phase in
             receiver?.refresh(active: phase == .active)
+            if phase == .active { model.syncSoon() }
             // The Top Shelf shows when the app is not, so what is left unfinished is written as it leaves.
             if phase == .background { model.publishTopShelf() }
         }

@@ -53,6 +53,14 @@ struct TVSettingsView: View {
                 } footer: {
                     Text("Copies the profiles you choose, with their libraries, summaries and AI keys, from your iPhone over your Wi-Fi. A profile's YouTube sign-in comes only if you turn it on there.")
                 }
+                Section {
+                    Toggle("Sync with iCloud", isOn: $model.syncsWithICloud)
+                    if model.syncsWithICloud { Text(model.syncStatus).foregroundStyle(.secondary) }
+                } header: {
+                    Text("iCloud")
+                } footer: {
+                    Text("Keeps this profile level with your iPhone, iPad and Mac, with no pairing: history, watched videos and where you left them, saved moments, and the summaries. Removing something on one removes it on the others. Turn on Sync with iCloud for the profile on the iPhone too. Updates arrive when the app is open, and every few minutes.")
+                }
                 Section("This Apple TV") {
                     Text("History, summaries and saved moments are kept on this Apple TV, and tvOS may clear them when space runs low. Pairing again brings them back from your iPhone. YouTube sign-ins are kept in the Keychain.")
                         .foregroundStyle(.secondary)
