@@ -36,7 +36,6 @@ struct TVHomeView: View {
                 }
                 .padding(.horizontal, 60)
             }
-            .navigationDestination(for: Video.self) { TVVideoPage(video: $0) }
         }
         .task(id: model.roster.activeID) { await load() }
     }

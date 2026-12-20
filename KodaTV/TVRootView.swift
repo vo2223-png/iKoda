@@ -15,6 +15,12 @@ struct TVRootView: View {
             Tab("Settings", systemImage: "gearshape") { TVSettingsView() }
         }
         .background(TVTheme.page.ignoresSafeArea())
+        .tvPlayer(inPage: false)
+        .fullScreenCover(item: Bindable(model).pageVideo) { video in
+            NavigationStack { TVVideoPage(video: video) }
+                .background(TVTheme.page.ignoresSafeArea())
+                .tvPlayer(inPage: true)
+        }
         .alert("Couldn't Summarize", isPresented: Binding(get: { model.summaryNotice != nil }, set: { if !$0 { model.summaryNotice = nil } }),
                presenting: model.summaryNotice) { _ in
             Button("OK") {}

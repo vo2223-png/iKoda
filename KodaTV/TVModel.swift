@@ -36,6 +36,10 @@ final class TVModel {
     private(set) var models: [AIProvider: [String]] = [:]
     private(set) var modelFailure: String?
     private(set) var loadingModels = false
+    /// The video on the whole screen, if any. Selecting a card plays it from where it was left.
+    var playRequest: TVPlayRequest?
+    /// The video whose page (summary, main points, transcript) is open, if any.
+    var pageVideo: Video?
     /// The videos a summary is being written for, so a card or page can show it and not start a second.
     private(set) var summarizing: Set<String> = []
     /// Why a summary started from a card failed; shown once, then cleared.

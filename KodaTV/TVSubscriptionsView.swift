@@ -22,7 +22,6 @@ struct TVSubscriptionsView: View {
                     .padding(.horizontal, 60).padding(.vertical, 30)
                 }
             }
-            .navigationDestination(for: Video.self) { TVVideoPage(video: $0) }
         }
         .task(id: model.roster.activeID) { await load() }
     }

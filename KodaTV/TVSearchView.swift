@@ -23,7 +23,6 @@ struct TVSearchView: View {
                     .padding(.horizontal, 60).padding(.vertical, 30)
                 }
             }
-            .navigationDestination(for: Video.self) { TVVideoPage(video: $0) }
         }
         .searchable(text: $query, prompt: "Search videos")
         .onSubmit(of: .search) { Task { await search() } }

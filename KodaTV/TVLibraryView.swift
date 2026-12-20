@@ -38,7 +38,6 @@ struct TVLibraryView: View {
                 }
                 .padding(.horizontal, 60)
             }
-            .navigationDestination(for: Video.self) { TVVideoPage(video: $0) }
             .navigationDestination(for: VideoPlaylistSummary.self) { TVPlaylistPage(playlist: $0) }
             .fullScreenCover(item: $playing) { TVPlayerScreen(request: $0) }
         }

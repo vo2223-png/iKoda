@@ -75,14 +75,17 @@ struct TVThumbnail: View {
     }
 }
 
-/// A video as a card the remote can focus; selecting it opens the video's page.
+/// A video as a card the remote can focus; selecting it plays the video, and holding Select offers
+/// its page and a summary.
 struct TVVideoCard: View {
     let video: Video
     var caption: String?
     @Environment(TVModel.self) private var model
 
     var body: some View {
-        NavigationLink(value: video) {
+        Button {
+            model.playRequest = TVPlayRequest(video: video, start: model.resumePoint(of: video) ?? 0)
+        } label: {
             VStack(alignment: .leading, spacing: 10) {
                 TVThumbnail(video: video, fraction: model.fraction(of: video), summary: summaryState)
                 VStack(alignment: .leading, spacing: 6) {
@@ -100,6 +103,9 @@ struct TVVideoCard: View {
         }
         .buttonStyle(.card)
         .contextMenu {
+            if model.pageVideo == nil {
+                Button("Open Video Page", systemImage: "text.alignleft") { model.pageVideo = video }
+            }
             Button(model.digests[video.id] == nil ? "Summarize" : "Write Summary Again", systemImage: "sparkles") {
                 if model.activeProvider == nil {
                     model.summaryNotice = .init(title: video.title, message: TVModel.SummaryFailure.noProvider.errorDescription ?? "")

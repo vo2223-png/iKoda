@@ -6,7 +6,6 @@ struct TVVideoPage: View {
     let video: Video
     @Environment(TVModel.self) private var model
     @State private var page: WatchPage?
-    @State private var playing: TVPlayRequest?
     @State private var failure: String?
 
     private var digest: VideoDigest? { model.digests[video.id] }
@@ -31,7 +30,6 @@ struct TVVideoPage: View {
             .padding(.horizontal, 60).padding(.vertical, 30)
         }
         .task { page = try? await model.music.watchPage(video.id) }
-        .fullScreenCover(item: $playing) { TVPlayerScreen(request: $0) }
     }
 
     private var header: some View {
@@ -46,14 +44,14 @@ struct TVVideoPage: View {
                 }
                 HStack(spacing: 20) {
                     if let resume = model.resumePoint(of: video) {
-                        Button { playing = TVPlayRequest(video: video, start: resume) } label: {
+                        Button { model.playRequest = TVPlayRequest(video: video, start: resume) } label: {
                             Label("Resume \(clock(resume))", systemImage: "play.fill").lineLimit(1).fixedSize()
                         }
-                        Button { playing = TVPlayRequest(video: video) } label: {
+                        Button { model.playRequest = TVPlayRequest(video: video) } label: {
                             Label("Restart", systemImage: "arrow.counterclockwise").lineLimit(1).fixedSize()
                         }
                     } else {
-                        Button { playing = TVPlayRequest(video: video) } label: { Label("Play", systemImage: "play.fill") }
+                        Button { model.playRequest = TVPlayRequest(video: video) } label: { Label("Play", systemImage: "play.fill") }
                     }
                     NavigationLink {
                         TVTranscriptView(video: video)
@@ -80,7 +78,7 @@ struct TVVideoPage: View {
                 if !digest.points.isEmpty {
                     VStack(alignment: .leading, spacing: 10) {
                         ForEach(digest.points, id: \.self) { point in
-                            Button { playing = TVPlayRequest(video: video, start: point.start) } label: {
+                            Button { model.playRequest = TVPlayRequest(video: video, start: point.start) } label: {
                                 HStack(alignment: .top, spacing: 24) {
                                     Text(clock(point.start)).monospacedDigit().foregroundStyle(.secondary).frame(width: 90, alignment: .leading)
                                     Text(point.text).multilineTextAlignment(.leading)
