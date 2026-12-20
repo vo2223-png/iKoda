@@ -288,6 +288,7 @@ final class AppModel {
             return ImagePipeline.nowPlayingArtwork(image)
         }
         videos.artworkLoader = player.artworkLoader
+        videos.recordsByDefault = { [weak self] video in self?.recordsInHistory(video) ?? true }
         player.animatedArtworkLoader = { @MainActor [weak self] song in
             guard let self else { return [:] }
             return await LockScreenAnimatedArt.artwork(for: song, app: self)
@@ -353,6 +354,16 @@ final class AppModel {
         let feed = VideoFeedModel(kind: kind)
         videoFeeds[kind] = feed
         return feed
+    }
+
+    /// Whether a video that starts goes in the watch history on its own: not when the profile
+    /// records only subscribed channels and this isn't one. A video already in the history keeps
+    /// its place; where it can't be told (signed out, the subscriptions not loaded, no channel
+    /// named) it is recorded, as before.
+    func recordsInHistory(_ video: Video) -> Bool {
+        guard settings.recordsOnlySubscribed, roster.active.isSignedIn, !roster.active.isExpired,
+              let subscribed = subscribedChannels, !subscribed.isEmpty, let channel = video.channel else { return true }
+        return library.watched.contains { $0.id == video.id } || subscribed.contains { $0.isSame(as: channel) }
     }
 
     /// The channels the account subscribes to, from YouTube's sidebar (A to Z); none signed out.

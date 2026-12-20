@@ -1018,10 +1018,7 @@ public struct NotInterested: Codable, Hashable, Sendable {
     }
 
     /// The same channel: by id when both have one, otherwise by name.
-    static func same(_ a: ChannelRef, _ b: ChannelRef) -> Bool {
-        if let x = a.id, let y = b.id { return x == y }
-        return a.name.compare(b.name, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
-    }
+    static func same(_ a: ChannelRef, _ b: ChannelRef) -> Bool { a.isSame(as: b) }
 
     /// The same artist: by channel id when both have one, otherwise by name.
     static func same(_ a: ArtistRef, _ b: ArtistRef) -> Bool {

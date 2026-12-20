@@ -114,6 +114,13 @@ struct RootView: View {
         }
         .onChange(of: model.isNowPlayingPresented) { _, shown in showsNowPlaying = shown }
         .onChange(of: showsNowPlaying) { _, shown in model.isNowPlayingPresented = shown }
+        // Which channels are subscribed to is what decides what the history records, so it is known
+        // before the first video plays (the Mac loads it for its sidebar).
+        .task(id: "\(model.roster.activeID)|\(model.settings.videoModeEnabled && model.settings.recordsOnlySubscribed)|\(model.subscribedChannels == nil)") {
+            if model.settings.videoModeEnabled, model.settings.recordsOnlySubscribed, model.subscribedChannels == nil {
+                await model.loadSubscribedChannels()
+            }
+        }
         // Now Playing opens already in the song's colours, rather than fading into them mid-zoom.
         .task(id: player.current?.artwork) { await model.nowPlayingPalette.load(player.current?.artwork) }
         .playlistPicker(whenOnTop: !showsNowPlaying)

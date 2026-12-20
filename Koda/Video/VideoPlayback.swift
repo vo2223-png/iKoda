@@ -131,6 +131,9 @@ final class VideoPlayback {
     @ObservationIgnored var onWatch: ((Video) -> Void)?
     /// Whether a video is already in the watched list, and taking one out again: for a video
     /// kept out of history once it had begun.
+    /// Whether a video that starts goes in the history unasked; when not, it starts kept out of it,
+    /// and the listener's switch adds it.
+    @ObservationIgnored var recordsByDefault: ((Video) -> Bool)?
     @ObservationIgnored var isInHistory: ((String) -> Bool)?
     @ObservationIgnored var onUnwatch: ((String) -> Void)?
     /// Whether the video on was in the history before this viewing began.
@@ -257,7 +260,7 @@ final class VideoPlayback {
         cancelAutoplay()
         player.replaceCurrentItem(with: nil)
         current = video
-        keepsOutOfHistory = false
+        keepsOutOfHistory = !(recordsByDefault?(video) ?? true)
         wasInHistory = isInHistory?(video.id) ?? false
         error = nil
         isLoading = true
@@ -334,7 +337,8 @@ final class VideoPlayback {
 
     /// Keep the video on out of the watch history, or put it back. Turned on, a video this
     /// viewing had added leaves the list again (one that was there before stays as it was);
-    /// turned off, it is filed from now. What YouTube was already told stays with YouTube.
+    /// turned off, it is filed from now. What YouTube was already told stays with YouTube. A video
+    /// that began kept out (see `recordsByDefault`) is added this way.
     func setKeepsOutOfHistory(_ keeps: Bool) {
         guard let video = current, keeps != keepsOutOfHistory else { return }
         keepsOutOfHistory = keeps

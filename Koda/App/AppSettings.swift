@@ -217,6 +217,9 @@ final class AppSettings {
     /// Off, nothing played is added to history, Quick picks or stats.
     var savesListeningHistory: Bool { didSet { defaults.set(savesListeningHistory, forKey: Keys.listeningHistory) } }
     var savesSearchHistory: Bool { didSet { defaults.set(savesSearchHistory, forKey: Keys.searchHistory) } }
+    /// Signed in, a video from a channel that isn't subscribed to stays out of the watch history
+    /// (and of the account's) unless the listener adds it from the player.
+    var recordsOnlySubscribed: Bool { didSet { defaults.set(recordsOnlySubscribed, forKey: Keys.subscribedOnly) } }
     var cacheLimit: CacheLimit { didSet { defaults.set(cacheLimit.rawValue, forKey: Keys.cacheLimit) } }
     /// Buttons beside previous and next that jump back or ahead within the song.
     var showsSkipButtons: Bool { didSet { defaults.set(showsSkipButtons, forKey: Keys.skipButtons) } }
@@ -301,6 +304,7 @@ final class AppSettings {
         static let duetSides = "koda.lyrics.duetSides"
         static let listeningHistory = "koda.history.listening"
         static let searchHistory = "koda.history.search"
+        static let subscribedOnly = "koda.history.subscribedOnly"
         static let cacheLimit = "koda.cache.limit"
         static let skipButtons = "koda.player.skipButtons"
         static let skipInterval = "koda.player.skipInterval"
@@ -353,6 +357,7 @@ final class AppSettings {
         duetSides = d.object(forKey: Keys.duetSides) as? Bool ?? true
         savesListeningHistory = d.object(forKey: Keys.listeningHistory) as? Bool ?? true
         savesSearchHistory = d.object(forKey: Keys.searchHistory) as? Bool ?? true
+        recordsOnlySubscribed = d.object(forKey: Keys.subscribedOnly) as? Bool ?? true
         cacheLimit = (d.object(forKey: Keys.cacheLimit) as? Int64).flatMap(CacheLimit.init(rawValue:)) ?? .standard
         showsSkipButtons = d.object(forKey: Keys.skipButtons) as? Bool ?? true
         skipInterval = (d.object(forKey: Keys.skipInterval) as? Int).flatMap(SkipInterval.init(rawValue:)) ?? .ten
@@ -444,7 +449,7 @@ extension AppSettings {
     private static let syncedKeys = [
         Keys.theme, Keys.accent, Keys.animatedBackground, Keys.animatedArt, Keys.homeCharts, Keys.homeMix,
         Keys.sponsorBlock, Keys.dislikes, Keys.lyricsOrder, Keys.lyricsDisabled, Keys.lyricsMotion, Keys.lyricsSize,
-        Keys.lyricsExtra, Keys.backingVocals, Keys.duetSides, Keys.listeningHistory, Keys.searchHistory,
+        Keys.lyricsExtra, Keys.backingVocals, Keys.duetSides, Keys.listeningHistory, Keys.searchHistory, Keys.subscribedOnly,
         Keys.skipButtons, Keys.skipInterval, Keys.videoAutoplay, Keys.ambientWatchColor, Keys.spotlightVideos,
         Keys.aiProvider, Keys.aiModels, Keys.keyMoments, Keys.digestDetail,
     ]
@@ -488,6 +493,7 @@ extension AppSettings {
         take(\.duetSides)
         take(\.savesListeningHistory)
         take(\.savesSearchHistory)
+        take(\.recordsOnlySubscribed)
         take(\.showsSkipButtons)
         take(\.skipInterval)
         take(\.autoplaysVideos)

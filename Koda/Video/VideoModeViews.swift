@@ -92,6 +92,8 @@ struct VideoLibraryView: View {
     @State private var confirming: [Video]?
     @State private var query = ""
     @State private var editingSmartList: SmartList?
+    /// Videos imported from Takeout, for the row that opens them.
+    @State private var archivedCount = 0
 
     private var signedIn: Bool { !Platform.isMac && app.roster.active.isSignedIn && !app.roster.active.isExpired }
 
@@ -100,6 +102,7 @@ struct VideoLibraryView: View {
             if Platform.isMac {
                 MacPage {
                     MacPageTitle(title: "Watched") {
+                        HistoryArchiveLink(count: archivedCount).labelStyle(.iconOnly)
                         if !library.watched.isEmpty {
                             digestMenu.labelStyle(.iconOnly)
                             Button("Clear…") { confirmsClear = true }
@@ -161,6 +164,11 @@ struct VideoLibraryView: View {
                         .font(.scaled(.body).weight(.medium))
                     }
                     SmartListsSection(editing: $editingSmartList)
+                    if archivedCount > 0 {
+                        Section { HistoryArchiveLink(count: archivedCount) }
+                            .listRowBackground(Color.clear)
+                            .font(.scaled(.body).weight(.medium))
+                    }
                     if !library.savedMoments.isEmpty {
                         Section {
                             NavigationLink(value: Route.savedMoments) {
@@ -232,6 +240,7 @@ struct VideoLibraryView: View {
         .animation(.smooth, value: app.digests.isRunning)
         .summarizeConfirmation($confirming)
         .digestsLoaded()
+        .task(id: library.directory) { archivedCount = await HistoryArchiveLink.count(in: library.directory) }
         .navigationTitle(Platform.isMac ? "Watched" : "Library")
         .sheet(item: $editingSmartList) { SmartListEditor(list: $0).appEnvironment(app) }
         #if os(iOS)

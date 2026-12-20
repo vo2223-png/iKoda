@@ -534,6 +534,9 @@ private struct MacPlaybackPane: View {
                 }
                 MacSettingsToggle(title: "Autoplay next video", detail: "When a video ends, the next in Up Next starts after a short countdown.",
                                   isOn: $settings.autoplaysVideos)
+                MacSettingsToggle(title: "History: subscribed channels only",
+                                  detail: "Signed in, a video from a channel you don't subscribe to stays out of your watch history and your YouTube account's, and can't be resumed. Tapping Not in History on the watch page adds it.",
+                                  isOn: $settings.recordsOnlySubscribed)
                 MacSettingsToggle(title: "Ambient colour", detail: "The watch page takes a faint wash of the colours of the video's thumbnail.",
                                   isOn: $settings.ambientWatchColor)
                 MacSettingsToggle(title: "Videos in Spotlight", detail: "Find videos Koda has read, and the moments you saved, by what was said. Stays on this Mac.",
@@ -968,6 +971,7 @@ private struct MacBackupPane: View {
     @State private var exportDocument: LibraryBackupDocument?
     @State private var importing = false
     @State private var importingAndroid = false
+    @State private var importingHistory = false
     @State private var importingPlaylist = false
     @State private var pendingRestore: Data?
     @State private var outcome: String?
@@ -988,6 +992,12 @@ private struct MacBackupPane: View {
             MacSettingsRow(title: "Import a playlist", detail: "Choose the file and Koda finds each song on YouTube Music.") {
                 Button("Import…") { importingPlaylist = true }
                     .playlistFileImporter(isPresented: $importingPlaylist, outcome: $outcome)
+            }
+        }
+        MacSettingsGroup(title: "YouTube", footer: TakeoutImportText.explanation) {
+            MacSettingsRow(title: "Import watch history", detail: "Choose the watch-history.json file from Google Takeout.") {
+                Button("Import…") { importingHistory = true }
+                    .takeoutHistoryImporter(isPresented: $importingHistory, outcome: $outcome)
             }
         }
         MacSettingsGroup(title: "Koda for Android", footer: AndroidImportSummary.explanation) {

@@ -40,6 +40,8 @@ enum Route: Hashable {
     case smartList(UUID)
     /// Where watching time went.
     case videoInsights
+    /// Watch history imported from Google Takeout.
+    case historyArchive
     /// Songs the app put together, such as Your Mix.
     case songList(title: String, subtitle: String?, songs: [Song])
     /// The player, as a page of its own on the Mac, zooming out of the player bar's cover.
@@ -115,6 +117,7 @@ private struct RouteDestinations: ViewModifier {
         case .setAside: SetAsideView()
         case .smartList(let id): SmartListView(id: id)
         case .videoInsights: VideoInsightsView()
+        case .historyArchive: HistoryArchiveView()
         case .songList(let title, let subtitle, let songs): SongListView(title: title, subtitle: subtitle, songs: songs)
         case .nowPlaying: NowPlayingPage()
         }

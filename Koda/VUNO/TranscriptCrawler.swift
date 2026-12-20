@@ -142,18 +142,23 @@ final class TranscriptCrawler {
         return IndexedTranscript(video: video, transcript: try await app.music.transcript(track))
     }
 
-    /// History first, then the account's Watch Later and Liked Videos when signed in.
+    /// History first, then the account's Watch Later and Liked Videos when signed in, then the
+    /// history imported from Takeout, newest first.
     private func gather(_ app: AppModel) async -> [Video] {
         var videos = app.library.watched
-        guard app.roster.active.isSignedIn, !app.roster.active.isExpired else { return videos }
-        for id in ["WL", "LL"] {
-            guard !Task.isCancelled, var page = try? await app.music.videoPlaylist(id).videos else { continue }
-            videos += page.videos
-            for _ in 1..<Self.playlistPages {
-                guard let token = page.continuation, let more = try? await app.music.moreVideos(token, from: .browse) else { break }
-                page = more
-                videos += more.videos
+        if app.roster.active.isSignedIn, !app.roster.active.isExpired {
+            for id in ["WL", "LL"] {
+                guard !Task.isCancelled, var page = try? await app.music.videoPlaylist(id).videos else { continue }
+                videos += page.videos
+                for _ in 1..<Self.playlistPages {
+                    guard let token = page.continuation, let more = try? await app.music.moreVideos(token, from: .browse) else { break }
+                    page = more
+                    videos += more.videos
+                }
             }
+        }
+        if let directory = app.library.directory {
+            videos += await Task.detached(priority: .utility) { HistoryArchive.load(from: directory).entries.map(\.video) }.value
         }
         var seen = Set<String>()
         return videos.filter { seen.insert($0.id).inserted }

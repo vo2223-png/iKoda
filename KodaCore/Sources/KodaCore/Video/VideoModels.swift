@@ -50,6 +50,12 @@ public struct ChannelRef: Hashable, Codable, Sendable {
         self.avatar = avatar
     }
 
+    /// The same channel: by id when both have one, otherwise by name.
+    public func isSame(as other: ChannelRef) -> Bool {
+        if let x = id, let y = other.id { return x == y }
+        return name.compare(other.name, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
+    }
+
     /// The channels under their first letter, A to Z, with `#` last for those that start with a
     /// digit or a symbol. Other scripts are read as Latin letters, and accents don't matter: Ørsted
     /// sits under O.

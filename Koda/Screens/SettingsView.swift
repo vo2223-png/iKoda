@@ -85,6 +85,9 @@ struct SettingsView: View {
                         Toggle(isOn: $settings.autoplaysVideos) {
                             SettingLabel("Autoplay Next Video", systemImage: "play.square.stack.fill", tint: .red)
                         }
+                        Toggle(isOn: $settings.recordsOnlySubscribed) {
+                            SettingLabel("History: Subscribed Only", systemImage: "person.crop.circle.badge.checkmark", tint: .orange)
+                        }
                         Toggle(isOn: $settings.holdsToSpeedUp) {
                             SettingLabel("Hold to Speed Up", systemImage: "forward.fill", tint: .blue)
                         }
@@ -162,7 +165,7 @@ struct SettingsView: View {
                     if !settings.videoModeEnabled {
                         Text("Video Mode adds YouTube itself beside your music: a Music and Video switch on Home, with videos, subscriptions and the video player.")
                     } else {
-                        Text("Video Mode adds a Music and Video switch on Home. Each video starts at the Default Quality, or the best it has below it; Auto follows the connection. The player's menu changes the quality of the video playing. Double-tap either side of a video to skip 10 seconds, and keep tapping to skip further. Hold to Speed Up plays at 2× while you hold, and sliding sideways changes the speed. Swipe up on a video for full screen and down to leave it; in full screen, Swipe for Brightness sets the screen from the left half, and pinching fills the screen. Player at Top puts the video against the top of the screen, under the status bar, and Rounded Player rounds its corners, as much as the slider says, keeping the top square against the screen. Ambient Colour tints the watch page faintly with the colours of the video's thumbnail. Player Shadow drops a shadow below the player, as strong and as far as the sliders say. Search Inside Saved Videos reads the captions of your history, Watch Later and Liked Videos slowly, at most 300 a day, and stops for the day if YouTube asks Koda to slow down; they stay on this device. Skip Sponsors uses SponsorBlock and Show Dislikes uses Return YouTube Dislike, services run by volunteers: SponsorBlock is told only part of a fingerprint of each video's id, Return YouTube Dislike the id itself.")
+                        Text("Video Mode adds a Music and Video switch on Home. Each video starts at the Default Quality, or the best it has below it; Auto follows the connection. With History: Subscribed Only on and a YouTube account signed in, a video from a channel you don't subscribe to is left out of your watch history, here and on your YouTube account, and can't be resumed; tapping Not in History on the watch page, or switching off Keep Out of History in the player's menu, adds it. The player's menu changes the quality of the video playing. Double-tap either side of a video to skip 10 seconds, and keep tapping to skip further. Hold to Speed Up plays at 2× while you hold, and sliding sideways changes the speed. Swipe up on a video for full screen and down to leave it; in full screen, Swipe for Brightness sets the screen from the left half, and pinching fills the screen. Player at Top puts the video against the top of the screen, under the status bar, and Rounded Player rounds its corners, as much as the slider says, keeping the top square against the screen. Ambient Colour tints the watch page faintly with the colours of the video's thumbnail. Player Shadow drops a shadow below the player, as strong and as far as the sliders say. Search Inside Saved Videos reads the captions of your history, Watch Later and Liked Videos slowly, at most 300 a day, and stops for the day if YouTube asks Koda to slow down; they stay on this device. Skip Sponsors uses SponsorBlock and Show Dislikes uses Return YouTube Dislike, services run by volunteers: SponsorBlock is told only part of a fingerprint of each video's id, Return YouTube Dislike the id itself.")
                     }
                 }
 
@@ -660,6 +663,7 @@ struct BackupSettingsView: View {
     @State private var exportDocument: LibraryBackupDocument?
     @State private var importing = false
     @State private var importingAndroid = false
+    @State private var importingHistory = false
     @State private var importingPlaylist = false
     @State private var pendingRestore: Data?
     @State private var outcome: String?
@@ -711,6 +715,16 @@ struct BackupSettingsView: View {
                 .playlistFileImporter(isPresented: $importingPlaylist, outcome: $outcome)
             } footer: {
                 Text("Reads a CSV from Spotify, Apple Music or a transfer tool, or a text file with one \"Artist - Title\" per line, and finds each song on YouTube Music. Songs that don't match are listed, not guessed.")
+            }
+            Section {
+                Button {
+                    importingHistory = true
+                } label: {
+                    Label("Import YouTube Watch History", systemImage: "clock.arrow.circlepath")
+                }
+                .takeoutHistoryImporter(isPresented: $importingHistory, outcome: $outcome)
+            } footer: {
+                Text(TakeoutImportText.explanation)
             }
             Section {
                 // On the button rather than the form: two file importers on one view, and
