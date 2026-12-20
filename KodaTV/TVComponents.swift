@@ -19,6 +19,10 @@ func clock(_ seconds: TimeInterval) -> String {
 struct TVThumbnail: View {
     let video: Video
     var fraction: Double?
+    var summary: Summary?
+
+    /// Where a video stands with its summary, shown in the picture's corner.
+    enum Summary { case writing, kept }
 
     var body: some View {
         Color.clear
@@ -45,6 +49,19 @@ struct TVThumbnail: View {
                         .padding(8)
                 }
             }
+            .overlay(alignment: .topLeading) {
+                if let summary {
+                    Group {
+                        switch summary {
+                        case .writing: ProgressView().controlSize(.small)
+                        case .kept: Image(systemName: "sparkles").font(.caption).fontWeight(.semibold)
+                        }
+                    }
+                    .frame(width: 34, height: 34)
+                    .background(.black.opacity(0.65), in: .circle)
+                    .padding(8)
+                }
+            }
             .overlay(alignment: .bottom) {
                 if let fraction {
                     GeometryReader { proxy in
@@ -67,7 +84,7 @@ struct TVVideoCard: View {
     var body: some View {
         NavigationLink(value: video) {
             VStack(alignment: .leading, spacing: 10) {
-                TVThumbnail(video: video, fraction: model.fraction(of: video))
+                TVThumbnail(video: video, fraction: model.fraction(of: video), summary: summaryState)
                 VStack(alignment: .leading, spacing: 6) {
                     Text(video.title)
                         .font(.callout).fontWeight(.medium)
@@ -82,6 +99,20 @@ struct TVVideoCard: View {
             .frame(width: TVTheme.cardWidth, alignment: .leading)
         }
         .buttonStyle(.card)
+        .contextMenu {
+            Button(model.digests[video.id] == nil ? "Summarize" : "Write Summary Again", systemImage: "sparkles") {
+                if model.activeProvider == nil {
+                    model.summaryNotice = .init(title: video.title, message: TVModel.SummaryFailure.noProvider.errorDescription ?? "")
+                } else {
+                    model.summarizeInBackground(video)
+                }
+            }
+            .disabled(model.summarizing.contains(video.id))
+        }
+    }
+
+    private var summaryState: TVThumbnail.Summary? {
+        if model.summarizing.contains(video.id) { .writing } else if model.digests[video.id] != nil { .kept } else { nil }
     }
 }
 

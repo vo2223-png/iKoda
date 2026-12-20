@@ -7,10 +7,10 @@ struct TVVideoPage: View {
     @Environment(TVModel.self) private var model
     @State private var page: WatchPage?
     @State private var playing: TVPlayRequest?
-    @State private var isSummarizing = false
     @State private var failure: String?
 
     private var digest: VideoDigest? { model.digests[video.id] }
+    private var isSummarizing: Bool { model.summarizing.contains(video.id) }
 
     /// The channel from the card it was opened from, the count and date from the page's own details.
     private var byline: String {
@@ -115,9 +115,7 @@ struct TVVideoPage: View {
     }
 
     private func summarize() async {
-        isSummarizing = true
         failure = nil
-        defer { isSummarizing = false }
         do {
             try await model.summarize(video)
         } catch {

@@ -15,5 +15,11 @@ struct TVRootView: View {
             Tab("Settings", systemImage: "gearshape") { TVSettingsView() }
         }
         .background(TVTheme.page.ignoresSafeArea())
+        .alert("Couldn't Summarize", isPresented: Binding(get: { model.summaryNotice != nil }, set: { if !$0 { model.summaryNotice = nil } }),
+               presenting: model.summaryNotice) { _ in
+            Button("OK") {}
+        } message: { notice in
+            Text("\(notice.title)\n\n\(notice.message)")
+        }
     }
 }

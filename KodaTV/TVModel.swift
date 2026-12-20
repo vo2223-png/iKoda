@@ -36,6 +36,16 @@ final class TVModel {
     private(set) var models: [AIProvider: [String]] = [:]
     private(set) var modelFailure: String?
     private(set) var loadingModels = false
+    /// The videos a summary is being written for, so a card or page can show it and not start a second.
+    private(set) var summarizing: Set<String> = []
+    /// Why a summary started from a card failed; shown once, then cleared.
+    var summaryNotice: SummaryNotice?
+
+    struct SummaryNotice: Identifiable {
+        let id = UUID()
+        let title: String
+        let message: String
+    }
 
     var providerChoice: AIProvider? {
         didSet { defaults.set(providerChoice?.rawValue, forKey: "tv.provider") }
@@ -271,21 +281,47 @@ final class TVModel {
         }
     }
 
-    /// Writes the video's summary, topic and main points from its transcript and keeps them.
+    /// Starts a summary without waiting, for a card's menu; a failure is reported in `summaryNotice`.
+    func summarizeInBackground(_ video: Video) {
+        guard !summarizing.contains(video.id) else { return }
+        Task {
+            do {
+                try await summarize(video)
+            } catch is CancellationError {
+            } catch {
+                summaryNotice = SummaryNotice(title: video.title, message: error.localizedDescription)
+            }
+        }
+    }
+
+    /// Writes the video's summary, topic and main points from its transcript and keeps them. It is
+    /// kept with the profile it was asked for in, even if another profile is chosen meanwhile.
     func summarize(_ video: Video) async throws {
         guard let provider = activeProvider else { throw SummaryFailure.noProvider }
         guard case .found(let key) = keys.read(provider) else { throw AIError.missingKey(provider) }
         guard let model = chosenModels[provider], !model.isEmpty else { throw AIError.noModel(provider) }
+        guard !summarizing.contains(video.id) else { return }
+        summarizing.insert(video.id)
+        defer { summarizing.remove(video.id) }
+        let askedIn = roster.activeID
+        let folder = profileFolder
         let reader = CloudReader(provider: provider, model: model, key: key, cloud: cloud)
         guard let transcript = try await transcript(of: video) else { throw SummaryFailure.noCaptions }
         let passages = transcript.paragraphs.map { IndexedTranscript.Passage(start: $0.start, text: $0.text) }
         let skipped = skipsSponsors ? await Self.sponsorTimes(of: video.id) : []
         guard let digest = try await VideoDigester.digest(of: video, passages: passages, reader: reader,
                                                           detail: detail, skipping: skipped) else { throw SummaryFailure.empty }
-        digests[video.id] = digest
-        let kept = digests
-        let folder = profileFolder
-        await Task.detached { VideoDigestStore.save(kept, in: folder) }.value
+        if roster.activeID == askedIn {
+            digests[video.id] = digest
+            let kept = digests
+            await Task.detached { VideoDigestStore.save(kept, in: folder) }.value
+        } else {
+            await Task.detached {
+                var others = VideoDigestStore.load(in: folder)
+                others[video.id] = digest
+                VideoDigestStore.save(others, in: folder)
+            }.value
+        }
     }
 
     /// The videos with a summary kept here.
