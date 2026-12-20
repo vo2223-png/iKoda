@@ -907,6 +907,19 @@ struct CommentsSheet: View {
             .navigationSubtitle(count.map { "\($0) comments" } ?? "")
             .toolbarTitleDisplayMode(.inline)
             .toolbar {
+                if model.sorts.count > 1 {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Menu("Sort Comments", systemImage: "arrow.up.arrow.down") {
+                            ForEach(model.sorts) { sort in
+                                Button {
+                                    Task { await model.sort(by: sort, music: app.music) }
+                                } label: {
+                                    if sort.isSelected { Label(sort.title, systemImage: "checkmark") } else { Text(sort.title) }
+                                }
+                            }
+                        }
+                    }
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done", systemImage: "checkmark") { dismiss() }
                 }

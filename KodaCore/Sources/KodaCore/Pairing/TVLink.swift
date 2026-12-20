@@ -18,10 +18,19 @@ nonisolated public enum TVLink {
         }
     }
 
+    /// What an iPhone sends an Apple TV it is paired with, now and then, to keep its profiles up to date:
+    /// the same bundle pairing makes (without sign-ins or keys), and when it was sealed.
+    struct Update: Codable {
+        var sent: Date
+        var bundle: PairingBundle
+    }
+
     public enum Failure: Error, Equatable { case cannotOpen, stale }
 
     /// How a listening Apple TV is found on the network.
     public static let serviceType = "_kodasend._tcp"
+    /// How a listening Apple TV is found for an update.
+    public static let updateServiceType = "_kodasync._tcp"
     /// More than a command ever comes to, and little enough that a stranger can't fill memory.
     public static let largestMessage = 64 * 1024
     /// A command is good for this long, so one overheard on the network can't be played back later.
@@ -38,6 +47,31 @@ nonisolated public enum TVLink {
         let plain = try JSONEncoder().encode(command)
         guard let sealed = try AES.GCM.seal(plain, using: cipher(key)).combined else { throw Failure.cannotOpen }
         return sealed
+    }
+
+    /// An update for an Apple TV, sealed with a key derived for updates, so a sealed command can never be
+    /// taken for one. Only what pairing would carry minus the secrets goes: sign-ins and keys are removed here.
+    public static func sealUpdate(_ bundle: PairingBundle, key: Data, now: Date = Date()) throws -> Data {
+        var bundle = bundle
+        bundle.keys = [:]
+        bundle.models = [:]
+        bundle.link = nil
+        bundle.profiles = bundle.profiles.map { var profile = $0; profile.cookies = nil; return profile }
+        let plain = try JSONEncoder().encode(Update(sent: now, bundle: bundle))
+        guard let sealed = try AES.GCM.seal(plain, using: cipher(key, info: updateInfo)).combined else { throw Failure.cannotOpen }
+        return sealed
+    }
+
+    /// The update, if one of `keys` opens it and it is recent.
+    public static func openUpdate(_ sealed: Data, keys: [Data], now: Date = Date()) throws -> PairingBundle {
+        guard let box = try? AES.GCM.SealedBox(combined: sealed) else { throw Failure.cannotOpen }
+        for key in keys {
+            guard let plain = try? AES.GCM.open(box, using: cipher(key, info: updateInfo)),
+                  let update = try? JSONDecoder().decode(Update.self, from: plain) else { continue }
+            guard abs(now.timeIntervalSince(update.sent)) <= updateLifetime else { throw Failure.stale }
+            return update.bundle
+        }
+        throw Failure.cannotOpen
     }
 
     /// The command, if one of `keys` opens it and it is recent.
@@ -57,8 +91,12 @@ nonisolated public enum TVLink {
         Array((keys.filter { $0 != key } + [key]).suffix(kept))
     }
 
-    private static func cipher(_ key: Data) -> SymmetricKey {
-        HKDF<SHA256>.deriveKey(inputKeyMaterial: SymmetricKey(data: key), salt: Data(), info: Data("koda-send-1".utf8), outputByteCount: 32)
+    /// An update can be big, so it gets longer to arrive than a command.
+    static let updateLifetime: TimeInterval = 300
+    private static let updateInfo = "koda-update-1"
+
+    private static func cipher(_ key: Data, info: String = "koda-send-1") -> SymmetricKey {
+        HKDF<SHA256>.deriveKey(inputKeyMaterial: SymmetricKey(data: key), salt: Data(), info: Data(info.utf8), outputByteCount: 32)
     }
 }
 
@@ -66,11 +104,15 @@ nonisolated public enum TVLink {
 nonisolated public struct PairedAppleTV: Codable, Sendable, Identifiable, Equatable {
     public var name: String
     public var key: Data
+    /// The profiles it was given at pairing, which it is kept up to date with. Nil for a pairing made
+    /// before updates existed: pair again to start them.
+    public var profiles: [UUID]?
     public var id: String { name }
 
-    public init(name: String, key: Data) {
+    public init(name: String, key: Data, profiles: [UUID]? = nil) {
         self.name = name
         self.key = key
+        self.profiles = profiles
     }
 }
 

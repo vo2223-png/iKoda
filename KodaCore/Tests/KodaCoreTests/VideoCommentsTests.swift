@@ -22,6 +22,14 @@ import Testing
         #expect(page.createParams == nil)
     }
 
+    @Test func theFirstPageOffersTopAndNewestAndLaterPagesOfferNothing() throws {
+        let page = VideoPages.comments(try fixture("web-comments"))
+        #expect(page.sorts.map(\.title) == ["Top", "Newest"])
+        #expect(page.sorts.map(\.isSelected) == [true, false])
+        #expect(page.sorts.allSatisfy { !$0.token.isEmpty } && Set(page.sorts.map(\.token)).count == 2)
+        #expect(VideoPages.comments(try fixture("web-comment-replies")).sorts.isEmpty)
+    }
+
     @Test func aPageOfRepliesReadsBareCommentsAndTheButtonForMore() throws {
         let page = VideoPages.comments(try fixture("web-comment-replies"))
         #expect(page.comments.count == 10)

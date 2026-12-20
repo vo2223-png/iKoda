@@ -19,6 +19,7 @@
 	<array>
 		<string>_kodapair._tcp</string>
 		<string>_kodasend._tcp</string>
+		<string>_kodasync._tcp</string>
 	</array>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Koda listens only while you search by voice.</string>

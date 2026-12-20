@@ -301,6 +301,8 @@ final class CommentsModel {
     private(set) var replies: [String: Replies] = [:]
     /// What posting a comment sends; nil signed out or with comments closed.
     private(set) var createParams: String?
+    /// The orders YouTube offers (Top, Newest), the chosen one marked.
+    private(set) var sorts: [CommentSort] = []
     /// A post, like or delete is on its way.
     private(set) var isSending = false
     /// Something the account asked for didn't go, said once.
@@ -330,10 +332,25 @@ final class CommentsModel {
             let page = try await music.comments(token)
             continuation = page.continuation
             createParams = page.createParams
+            sorts = page.sorts
             state = .loaded(page.comments)
         } catch {
             if state.value == nil { state = .failed(error.friendlyMessage) }
         }
+    }
+
+    /// Start the list again in another order; what was open under the old one is dropped with it.
+    func sort(by sort: CommentSort, music: YouTubeMusic) async {
+        guard !sort.isSelected else { return }
+        guard let page = try? await music.comments(sort.token) else {
+            failure = "The comments couldn't be sorted. Try again in a moment."
+            return
+        }
+        continuation = page.continuation
+        if let params = page.createParams { createParams = params }
+        replies = [:]
+        sorts = sorts.map { var other = $0; other.isSelected = other.id == sort.id; return other }
+        state = .loaded(page.comments)
     }
 
     func loadMore(music: YouTubeMusic) async {

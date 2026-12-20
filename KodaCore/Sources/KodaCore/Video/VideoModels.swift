@@ -369,13 +369,30 @@ public struct VideoComment: Sendable, Identifiable, Hashable {
     public var content: RichText { RichText(text: text, links: links) }
 }
 
+/// One way YouTube orders a video's comments ("Top", "Newest"), and what asks for it.
+public struct CommentSort: Sendable, Hashable, Identifiable {
+    public var title: String
+    public var token: String
+    public var isSelected: Bool
+    public var id: String { title }
+
+    public init(title: String, token: String, isSelected: Bool) {
+        self.title = title
+        self.token = token
+        self.isSelected = isSelected
+    }
+}
+
 public struct CommentsPage: Sendable {
     public var comments: [VideoComment]
     public var continuation: String?
     /// What posting a new comment sends; on a first page, signed in, with comments open.
     public var createParams: String?
+    /// The orders YouTube offers, on a first page; empty on later pages and replies.
+    public var sorts: [CommentSort]
 
-    public init(comments: [VideoComment] = [], continuation: String? = nil, createParams: String? = nil) {
+    public init(comments: [VideoComment] = [], continuation: String? = nil, createParams: String? = nil, sorts: [CommentSort] = []) {
+        self.sorts = sorts
         self.comments = comments
         self.continuation = continuation
         self.createParams = createParams

@@ -29,6 +29,8 @@ final class TVCommentsModel {
     private(set) var replies: [String: Replies] = [:]
     /// What posting a comment sends; nil signed out or with comments closed.
     private(set) var createParams: String?
+    /// The orders YouTube offers (Top, Newest), the chosen one marked.
+    private(set) var sorts: [CommentSort] = []
     private(set) var isSending = false
     private(set) var insights: Insights = .idle
     /// Something the account asked for didn't go, said once.
@@ -58,12 +60,27 @@ final class TVCommentsModel {
             let page = try await app.music.comments(token)
             continuation = page.continuation
             createParams = page.createParams
+            sorts = page.sorts
             comments = page.comments
             phase = .loaded
         } catch {
             phase = .failed(error.localizedDescription)
         }
         await restoreInsights()
+    }
+
+    /// Start the list again in another order; what was open under the old one is dropped with it.
+    func sort(by sort: CommentSort) async {
+        guard !sort.isSelected else { return }
+        guard let page = try? await app.music.comments(sort.token) else {
+            failure = "The comments couldn't be sorted. Try again in a moment."
+            return
+        }
+        continuation = page.continuation
+        if let params = page.createParams { createParams = params }
+        replies = [:]
+        sorts = sorts.map { var other = $0; other.isSelected = other.id == sort.id; return other }
+        comments = page.comments
     }
 
     func loadMore() async {
@@ -257,6 +274,7 @@ struct TVCommentsSection: View {
     @Environment(TVModel.self) private var app
     @State private var acting: VideoComment?
     @State private var composing: Composition?
+    @State private var sorting = false
 
     /// A comment being written: new, or a reply to `parent`.
     private struct Composition: Identifiable {
@@ -301,6 +319,12 @@ struct TVCommentsSection: View {
         } message: { comment in
             Text(comment.text).lineLimit(4)
         }
+        .confirmationDialog("Sort Comments", isPresented: $sorting, titleVisibility: .visible) {
+            ForEach(model.sorts) { sort in
+                Button(sort.isSelected ? "\(sort.title) ✓" : sort.title) { Task { await model.sort(by: sort) } }
+            }
+            Button("Cancel", role: .cancel) {}
+        }
         .sheet(item: $composing) { composition in
             TVComposeView(parent: composition.parent) { text in
                 await model.post(text, replyingTo: composition.parent)
@@ -323,6 +347,11 @@ struct TVCommentsSection: View {
                 Label("Comment Insights", systemImage: model.isReading ? "ellipsis" : "sparkles")
             }
             .disabled(model.comments.isEmpty || model.isReading)
+            if model.sorts.count > 1 {
+                Button { sorting = true } label: {
+                    Label(model.sorts.first(where: \.isSelected)?.title ?? "Sort", systemImage: "arrow.up.arrow.down")
+                }
+            }
             if model.canPost {
                 Button { composing = Composition() } label: { Label("Add Comment", systemImage: "square.and.pencil") }
             }

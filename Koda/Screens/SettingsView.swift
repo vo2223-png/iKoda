@@ -656,6 +656,7 @@ struct LibraryBackupDocument: FileDocument {
 
 struct BackupSettingsView: View {
     @Environment(Library.self) private var library
+    @Environment(AppModel.self) private var app
     @State private var exportDocument: LibraryBackupDocument?
     @State private var importing = false
     @State private var importingAndroid = false
@@ -664,6 +665,7 @@ struct BackupSettingsView: View {
     @State private var outcome: String?
 
     var body: some View {
+        @Bindable var settings = app.settings
         Form {
             ICloudSyncSection()
             Section {
@@ -682,8 +684,13 @@ struct BackupSettingsView: View {
                 } label: {
                     Label("Pair Apple TV", systemImage: "appletv")
                 }
+                if !app.pairedAppleTVs.isEmpty {
+                    Toggle(isOn: $settings.keepsAppleTVsUpToDate) {
+                        Label("Keep Apple TV Up to Date", systemImage: "arrow.triangle.2.circlepath")
+                    }
+                }
             } footer: {
-                Text("Copies the profiles you choose, with their libraries, summaries and your AI keys, to an Apple TV on this Wi-Fi, after you compare a code on both screens. A profile's YouTube sign-in goes only if you turn it on.")
+                Text("Copies the profiles you choose, with their libraries, summaries and your AI keys, to an Apple TV on this Wi-Fi, after you compare a code on both screens. A profile's YouTube sign-in goes only if you turn it on. Kept up to date, an Apple TV that is open gets your libraries and summaries again whenever you open Koda here, never the sign-ins or keys.")
             }
             #endif
             Section {

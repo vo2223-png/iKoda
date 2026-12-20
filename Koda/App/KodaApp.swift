@@ -47,6 +47,9 @@ struct KodaApp: App {
             if phase == .active {
                 model.lastFM.syncSoon()
                 model.accountsBecameActive()
+                #if os(iOS)
+                model.updateAppleTVs()
+                #endif
             }
         }
 

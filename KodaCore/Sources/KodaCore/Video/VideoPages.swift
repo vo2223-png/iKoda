@@ -254,8 +254,13 @@ enum VideoPages {
             }
         }
         var seen = Set<String>()
+        let sorts = root.first("sortFilterSubMenuRenderer")["subMenuItems"].array.compactMap { item -> CommentSort? in
+            guard let title = item["title"].nonEmpty,
+                  let token = item["serviceEndpoint"].first("continuationCommand")["token"].nonEmpty else { return nil }
+            return CommentSort(title: title, token: token, isSelected: item["selected"].bool ?? false)
+        }
         return CommentsPage(comments: comments.filter { seen.insert($0.id).inserted }, continuation: token,
-                            createParams: root.first("createCommentEndpoint")["createCommentParams"].nonEmpty)
+                            createParams: root.first("createCommentEndpoint")["createCommentParams"].nonEmpty, sorts: sorts)
     }
 
     /// The comment a post made, from `comment/create_comment` or `create_comment_reply`'s answer;

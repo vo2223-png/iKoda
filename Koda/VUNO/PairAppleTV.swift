@@ -102,19 +102,7 @@ final class AppleTVPairer {
         let name = tvName
         working = Task {
             do {
-                var paired: [PairedProfile] = []
-                for profile in app.roster.profiles where profiles.contains(profile.id) {
-                    let folder = app.roster.folder(for: profile.id)
-                    let digests = await Task.detached { VideoDigestStore.load(in: folder) }.value
-                    // The active profile's library is the live one; the others are read from their folders.
-                    let source = profile.id == app.roster.activeID ? app.library : Library(directory: folder)
-                    guard let library = source.pairingData(device: "iPhone") else { throw PairingCrypto.Failure.cannotOpen }
-                    var cookies: YouTubeCookies?
-                    if withSignIn.contains(profile.id), profile.isSignedIn, !profile.isExpired, case .found(let found) = app.keychain.read(profile.id) {
-                        cookies = found
-                    }
-                    paired.append(PairedProfile(profile: profile, library: library, digests: digests, cookies: cookies))
-                }
+                let paired = try await app.pairedProfiles(profiles, withSignIn: withSignIn)
                 var models: [AIProvider: String] = [:]
                 for provider in AIProvider.allCases where provider.isCloud {
                     let chosen = app.settings.aiModel(for: provider)
@@ -127,7 +115,7 @@ final class AppleTVPairer {
                 try await PairingChannel.send(sealed, on: connection)
                 let ack = try session.open(await PairingChannel.receive(on: connection))
                 guard ack == Data("ok".utf8) else { throw PairingCrypto.Failure.cannotOpen }
-                app.pairedAppleTVs = app.pairedAppleTVs.adding(PairedAppleTV(name: name, key: link))
+                app.pairedAppleTVs = app.pairedAppleTVs.adding(PairedAppleTV(name: name, key: link, profiles: Array(profiles)))
                 PairedAppleTV.save(app.pairedAppleTVs)
                 stage = .done(name)
                 connection.cancel()
@@ -144,6 +132,27 @@ final class AppleTVPairer {
         connection = nil
         session = nil
         stage = .failed(message)
+    }
+}
+
+extension AppModel {
+    /// These profiles as an Apple TV takes them: each with its library and summaries, and its YouTube
+    /// sign-in only where `withSignIn` holds it.
+    func pairedProfiles(_ ids: Set<UUID>, withSignIn: Set<UUID>) async throws -> [PairedProfile] {
+        var paired: [PairedProfile] = []
+        for profile in roster.profiles where ids.contains(profile.id) {
+            let folder = roster.folder(for: profile.id)
+            let digests = await Task.detached { VideoDigestStore.load(in: folder) }.value
+            // The active profile's library is the live one; the others are read from their folders.
+            let source = profile.id == roster.activeID ? library : Library(directory: folder)
+            guard let data = source.pairingData(device: "iPhone") else { throw PairingCrypto.Failure.cannotOpen }
+            var cookies: YouTubeCookies?
+            if withSignIn.contains(profile.id), profile.isSignedIn, !profile.isExpired, case .found(let found) = keychain.read(profile.id) {
+                cookies = found
+            }
+            paired.append(PairedProfile(profile: profile, library: data, digests: digests, cookies: cookies))
+        }
+        return paired
     }
 }
 

@@ -34,9 +34,26 @@ enum AppleTVSender {
         }
     }
 
+    /// Hands an Apple TV its profiles again, sealed with the key they share. Nothing secret goes in it.
+    static func update(_ bundle: PairingBundle, to tv: PairedAppleTV) async throws {
+        let endpoint = try await find(tv.name, type: TVLink.updateServiceType)
+        let connection = NWConnection(to: endpoint, using: .tcp)
+        defer { connection.cancel() }
+        do {
+            try await PairingChannel.connect(connection)
+            try await PairingChannel.send(TVLink.sealUpdate(bundle, key: tv.key), on: connection)
+            let reply = try await PairingChannel.receive(on: connection, limit: 16)
+            guard reply == Data("ok".utf8) else { throw Failure.refused(tv.name) }
+        } catch let failure as Failure {
+            throw failure
+        } catch {
+            throw Failure.unreachable(tv.name)
+        }
+    }
+
     /// Looks for the Apple TV's listener for a few seconds.
-    private static func find(_ name: String) async throws -> NWEndpoint {
-        let browser = NWBrowser(for: .bonjour(type: TVLink.serviceType, domain: nil), using: .tcp)
+    private static func find(_ name: String, type: String = TVLink.serviceType) async throws -> NWEndpoint {
+        let browser = NWBrowser(for: .bonjour(type: type, domain: nil), using: .tcp)
         let found = AsyncStream<NWEndpoint> { continuation in
             browser.browseResultsChangedHandler = { results, _ in
                 for result in results {
@@ -57,6 +74,33 @@ enum AppleTVSender {
 }
 
 extension AppModel {
+    /// Brings each paired Apple TV up to date with the profiles it was given, when it is on and
+    /// reachable. Quietly: a TV that isn't there is tried again a few minutes later, one that took the
+    /// update is left for a quarter of an hour.
+    func updateAppleTVs() {
+        guard settings.keepsAppleTVsUpToDate, !tvUpdating else { return }
+        let now = Date()
+        let due = pairedAppleTVs.filter { tv in
+            guard tv.profiles?.isEmpty == false else { return false }
+            return (UserDefaults.standard.object(forKey: Self.updateKey(tv)) as? Date ?? .distantPast) <= now
+        }
+        guard !due.isEmpty else { return }
+        tvUpdating = true
+        Task {
+            defer { tvUpdating = false }
+            for tv in due {
+                var next = now.addingTimeInterval(5 * 60)
+                if let ids = tv.profiles, let paired = try? await pairedProfiles(Set(ids), withSignIn: []), !paired.isEmpty,
+                   (try? await AppleTVSender.update(PairingBundle(profiles: paired, keys: [:], models: [:]), to: tv)) != nil {
+                    next = Date().addingTimeInterval(15 * 60)
+                }
+                UserDefaults.standard.set(next, forKey: Self.updateKey(tv))
+            }
+        }
+    }
+
+    private static func updateKey(_ tv: PairedAppleTV) -> String { "koda.tv.nextUpdate." + tv.name }
+
     /// Starts a video on a paired Apple TV: where it was left, or where it is now if it's the one playing.
     func playOnAppleTV(_ video: Video, on tv: PairedAppleTV) {
         let playing = videos.current?.id == video.id

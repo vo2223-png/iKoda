@@ -80,6 +80,8 @@ final class AppModel {
     var tvError: String?
     /// Counts videos started on an Apple TV, for a haptic.
     var tvSends = 0
+    /// An update to the paired Apple TVs is on its way.
+    var tvUpdating = false
     /// The sheet that adds a profile, asked for from a toolbar menu, the profile page or the Mac's sidebar.
     var isAddingProfile = false
     /// The pane the Mac's Settings window should show when it next opens or is already open.

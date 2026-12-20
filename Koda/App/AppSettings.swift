@@ -253,6 +253,8 @@ final class AppSettings {
     var ambientWatchColor: Bool { didSet { defaults.set(ambientWatchColor, forKey: Keys.ambientWatchColor) } }
     /// Videos Koda has read, and moments saved from them, can be found in Spotlight.
     var spotlightVideos: Bool { didSet { defaults.set(spotlightVideos, forKey: Keys.spotlightVideos) } }
+    /// Paired Apple TVs get this iPhone's profiles again now and then, while both are on the same Wi-Fi.
+    var keepsAppleTVsUpToDate: Bool { didSet { defaults.set(keepsAppleTVsUpToDate, forKey: Keys.keepsAppleTVsUpToDate) } }
     var playerShadow: Bool { didSet { defaults.set(playerShadow, forKey: Keys.videoShadow) } }
     var roundsPlayerCorners: Bool { didSet { defaults.set(roundsPlayerCorners, forKey: Keys.videoRounded) } }
     /// How round the player's bottom corners are, in points; its top stays square.
@@ -315,6 +317,7 @@ final class AppSettings {
         static let videoShadow = "koda.video.playerShadow"
         static let ambientWatchColor = "koda.video.ambientColor"
         static let spotlightVideos = "koda.video.spotlight"
+        static let keepsAppleTVsUpToDate = "koda.tv.keepUpToDate"
         static let videoShadowStrength = "koda.video.shadowStrength"
         static let videoShadowDistance = "koda.video.shadowDistance"
         static let videoCornerRadius = "koda.video.cornerRadius"
@@ -368,6 +371,7 @@ final class AppSettings {
         playerShadow = d.bool(forKey: Keys.videoShadow)
         ambientWatchColor = d.object(forKey: Keys.ambientWatchColor) as? Bool ?? true
         spotlightVideos = d.object(forKey: Keys.spotlightVideos) as? Bool ?? true
+        keepsAppleTVsUpToDate = d.object(forKey: Keys.keepsAppleTVsUpToDate) as? Bool ?? true
         playerShadowStrength = d.object(forKey: Keys.videoShadowStrength) as? Double ?? 0.85
         playerShadowDistance = d.object(forKey: Keys.videoShadowDistance) as? Double ?? 24
         playerCornerRadius = d.object(forKey: Keys.videoCornerRadius) as? Double ?? 32

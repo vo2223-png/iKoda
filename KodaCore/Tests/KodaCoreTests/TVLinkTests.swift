@@ -20,6 +20,40 @@ import Testing
         #expect(throws: TVLink.Failure.cannotOpen) { try TVLink.open(Data("not sealed".utf8), keys: [TVLink.makeKey()]) }
     }
 
+    @Test func anUpdateCarriesProfilesButNeverSignInsKeysOrTheLink() throws {
+        let key = TVLink.makeKey()
+        let cookies = YouTubeCookies(cookies: [.init(name: "SID", value: "abc")])
+        let profile = KodaProfile(kind: .youtube, name: "Vul")
+        let bundle = PairingBundle(profiles: [PairedProfile(profile: profile, library: Data([1, 2]), digests: [:], cookies: cookies)],
+                                   keys: [.openAI: "sk-secret"], models: [.openAI: "gpt"], link: TVLink.makeKey())
+        let opened = try TVLink.openUpdate(try TVLink.sealUpdate(bundle, key: key), keys: [key])
+        #expect(opened.profiles.map(\.profile.id) == [profile.id])
+        #expect(opened.profiles.first?.library == Data([1, 2]))
+        #expect(opened.profiles.first?.cookies == nil)
+        #expect(opened.keys.isEmpty && opened.models.isEmpty && opened.link == nil)
+    }
+
+    @Test func anUpdateAndACommandCannotBeTakenForEachOther() throws {
+        let key = TVLink.makeKey()
+        let update = try TVLink.sealUpdate(PairingBundle(profiles: [], keys: [:], models: [:]), key: key)
+        let command = try TVLink.seal(.init(video: video), key: key)
+        #expect(throws: TVLink.Failure.cannotOpen) { try TVLink.open(update, keys: [key]) }
+        #expect(throws: TVLink.Failure.cannotOpen) { try TVLink.openUpdate(command, keys: [key]) }
+        #expect(throws: TVLink.Failure.cannotOpen) { try TVLink.openUpdate(update, keys: [TVLink.makeKey()]) }
+    }
+
+    @Test func anOldUpdateIsRefused() throws {
+        let key = TVLink.makeKey()
+        let sealed = try TVLink.sealUpdate(PairingBundle(profiles: [], keys: [:], models: [:]), key: key, now: Date(timeIntervalSinceNow: -900))
+        #expect(throws: TVLink.Failure.stale) { try TVLink.openUpdate(sealed, keys: [key]) }
+    }
+
+    @Test func aPairingMadeBeforeUpdatesStillLoadsWithoutProfiles() throws {
+        let old = Data(#"{"name":"Living room","key":"AAAA"}"#.utf8)
+        let tv = try JSONDecoder().decode(PairedAppleTV.self, from: old)
+        #expect(tv.name == "Living room" && tv.profiles == nil)
+    }
+
     @Test func anyPairedPhoneIsRecognised() throws {
         let first = TVLink.makeKey(), second = TVLink.makeKey()
         let sealed = try TVLink.seal(.init(video: video), key: second)
