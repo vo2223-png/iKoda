@@ -155,6 +155,14 @@ extension YouTubeMusic {
         guard AccountPages.editSucceeded(root) else { throw MusicError.badResponse(200) }
     }
 
+    /// Take a video out of one of the account's own playlists (`browse/edit_playlist`); YouTube
+    /// answers that it did not for a playlist the account only saved. Every copy of it goes.
+    public func removeFromVideoPlaylist(playlistId: String, videoId: String) async throws {
+        let action = ["action": "ACTION_REMOVE_VIDEO_BY_VIDEO_ID", "removedVideoId": videoId]
+        let root = try await api.web("browse/edit_playlist", ["playlistId": playlistId, "actions": [action]], signing: .required)
+        guard AccountPages.editSucceeded(root) else { throw MusicError.badResponse(200) }
+    }
+
     /// Subscribe to a channel on YouTube itself, or unsubscribe.
     public func setSubscribedOnYouTube(channelId: String, subscribed: Bool) async throws {
         let endpoint = subscribed ? "subscription/subscribe" : "subscription/unsubscribe"

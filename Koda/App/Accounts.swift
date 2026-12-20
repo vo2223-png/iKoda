@@ -404,6 +404,24 @@ extension AppModel {
         return sent
     }
 
+    /// Take a video out of one of the account's own YouTube playlists, through the account queue
+    /// like every write; whether it went (false too for a playlist the account only saved).
+    func removeFromVideoPlaylist(_ videoId: String, playlistId: String) async -> Bool {
+        let profile = roster.active
+        guard profile.isSignedIn, !profile.isExpired else { return false }
+        let id = profile.id
+        return (try? await withAccountWork { [self] () async throws -> Bool in
+            guard await music.accounts.active?.profileID == id else { return false }
+            do {
+                try await music.removeFromVideoPlaylist(playlistId: playlistId, videoId: videoId)
+                return true
+            } catch MusicError.signedOut {
+                roster.update(id) { $0.isExpired = true }
+                return false
+            }
+        }) ?? false
+    }
+
     /// The account's own playlists, with whether each holds `songs` where YouTube says; nil
     /// signed out or when it couldn't be asked.
     func accountPlaylists(holding songs: [Song]) async -> [EditablePlaylist]? {

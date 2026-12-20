@@ -75,7 +75,7 @@ struct VideoSearchView: View {
             }
         }
         .navigationTitle("Search")
-        .searchable(text: $search.query, prompt: "Videos and channels")
+        .searchable(text: $search.query, prompt: "Videos, channels and playlists")
         .onSubmit(of: .search) { Task { await search.search(search.query, music: app.music) } }
         .onChange(of: search.query) { _, text in if text.isEmpty { search.clear() } }
     }

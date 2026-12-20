@@ -14,6 +14,35 @@ import Testing
         #expect(results.videos.continuation != nil)
     }
 
+    /// The Mix in the real fixture is YouTube's own endless queue, which can't be opened as a
+    /// page: it is left out. A playlist is read from either row YouTube sends, and a numbered
+    /// count becomes "N videos".
+    @Test func searchReadsPlaylistsAndLeavesMixesOut() throws {
+        #expect(VideoPages.search(try fixture("web-search")).playlists.isEmpty)
+
+        let json = """
+        {"twoColumnSearchResultsRenderer":{"primaryContents":{"sectionListRenderer":{"contents":[{"itemSectionRenderer":{"contents":[
+          {"lockupViewModel":{"contentType":"LOCKUP_CONTENT_TYPE_PLAYLIST","contentId":"PLabc123",
+            "contentImage":{"collectionThumbnailViewModel":{"primaryThumbnail":{"thumbnailViewModel":{"image":{"sources":[{"url":"https://i.ytimg.com/vi/x/hq.jpg","width":480,"height":270}]},
+              "overlays":[{"thumbnailOverlayBadgeViewModel":{"thumbnailBadges":[{"thumbnailBadgeViewModel":{"text":"12 videos"}}]}}]}}}},
+            "metadata":{"lockupMetadataViewModel":{"title":{"content":"Lofi study mix"}}}}},
+          {"lockupViewModel":{"contentType":"LOCKUP_CONTENT_TYPE_PLAYLIST","contentId":"RDmix1",
+            "metadata":{"lockupMetadataViewModel":{"title":{"content":"Mix - something"}}}}},
+          {"playlistRenderer":{"playlistId":"PLold9","title":{"simpleText":"Older row"},"videoCount":"7",
+            "thumbnails":[{"thumbnails":[{"url":"https://i.ytimg.com/vi/y/hq.jpg","width":336,"height":188}]}]}},
+          {"playlistRenderer":{"playlistId":"PLone1","title":{"simpleText":"Just one"},"videoCount":"1"}}
+        ]}}]}}}}
+        """
+        let playlists = VideoPages.search(try JSON(data: Data(json.utf8))).playlists
+        #expect(playlists.map(\.id) == ["PLabc123", "PLold9", "PLone1"])
+        #expect(playlists[0].title == "Lofi study mix")
+        #expect(playlists[0].count == "12 videos")
+        #expect(playlists[0].thumbnail != nil)
+        #expect(playlists[1].count == "7 videos")
+        #expect(playlists[1].thumbnail != nil)
+        #expect(playlists[2].count == "1 video")
+    }
+
     @Test func searchContinuesWithMoreVideos() throws {
         let page = VideoPages.continuation(try fixture("web-search-more"))
         #expect(page.videos.count >= 10)

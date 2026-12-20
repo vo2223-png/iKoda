@@ -152,7 +152,7 @@ public struct VideoSearchFilters: Sendable, Hashable {
     }
 
     public enum ResultType: Int, Sendable, CaseIterable {
-        case videos = 1, channels
+        case videos = 1, channels, playlists
     }
 
     public enum Length: Int, Sendable, CaseIterable {

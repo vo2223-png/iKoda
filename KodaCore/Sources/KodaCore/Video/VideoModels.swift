@@ -146,10 +146,13 @@ public struct VideoPage: Sendable {
 public struct VideoSearchResults: Sendable {
     public var channels: [ChannelSummary]
     public var videos: VideoPage
+    /// Playlists that match, as YouTube's results show them (the first page only).
+    public var playlists: [VideoPlaylistSummary]
 
-    public init(channels: [ChannelSummary], videos: VideoPage) {
+    public init(channels: [ChannelSummary], videos: VideoPage, playlists: [VideoPlaylistSummary] = []) {
         self.channels = channels
         self.videos = videos
+        self.playlists = playlists
     }
 }
 

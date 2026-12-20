@@ -223,6 +223,7 @@ struct VideoCardGrid: View {
     var showsChannel = true
     /// A context menu item that takes the video off this list (Watched).
     var remove: ((Video) -> Void)?
+    var removeTitle = "Remove from Watched"
     /// Under each card, its summary or a way to make one; the closure is what asks for it.
     var summarize: ((Video) -> Void)?
     /// Under each card, its summary where it has one (search results).
@@ -272,7 +273,7 @@ struct VideoCardGrid: View {
                             Button("Rewrite Summary", systemImage: "arrow.triangle.2.circlepath") { summarize(video) }
                         }
                         if let remove {
-                            Button("Remove from Watched", systemImage: "trash", role: .destructive) { remove(video) }
+                            Button(removeTitle, systemImage: "trash", role: .destructive) { remove(video) }
                         }
                     }
                     if let summarize {
@@ -418,7 +419,7 @@ struct VideoSearchResultsView: View {
             }
             .frame(maxWidth: .infinity, minHeight: 320)
         case .loaded(let results):
-            if results.videos.videos.isEmpty, results.channels.isEmpty {
+            if results.videos.videos.isEmpty, results.channels.isEmpty, results.playlists.isEmpty {
                 // The filters stay, so ones that left nothing can be changed or cleared.
                 VStack(alignment: .leading, spacing: 24) {
                     SearchFilterBar(model: model)
@@ -430,6 +431,29 @@ struct VideoSearchResultsView: View {
             } else {
                 content(results)
             }
+        }
+    }
+
+    /// Playlists that match, in a row of cards under the channels; a grid when they are all
+    /// there is (the Playlists filter).
+    @ViewBuilder
+    private func playlistShelf(_ playlists: [VideoPlaylistSummary], asGrid: Bool) -> some View {
+        let cards = ForEach(playlists) { playlist in
+            NavigationLink(value: Route.videoPlaylist(id: playlist.id, title: playlist.title)) {
+                SavedPlaylistCard(title: playlist.title, count: playlist.count, thumbnail: playlist.thumbnail?.url)
+                    .frame(width: asGrid ? nil : 200)
+            }
+            .buttonStyle(.plain)
+        }
+        if asGrid {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 170), spacing: 16, alignment: .top)], spacing: 22) { cards }
+                .padding(.horizontal, VideoMetrics.side)
+        } else {
+            ScrollView(.horizontal) {
+                LazyHStack(alignment: .top, spacing: 16) { cards }
+            }
+            .contentMargins(.horizontal, VideoMetrics.side, for: .scrollContent)
+            .scrollIndicators(.hidden)
         }
     }
 
@@ -451,6 +475,7 @@ struct VideoSearchResultsView: View {
                 .contentMargins(.horizontal, VideoMetrics.side, for: .scrollContent)
                 .scrollIndicators(.hidden)
             }
+            if !results.playlists.isEmpty { playlistShelf(results.playlists, asGrid: results.videos.videos.isEmpty) }
             if Platform.isMac {
                 VideoCardGrid(videos: results.videos.videos, showsSummaries: true)
             } else {
@@ -545,6 +570,7 @@ private struct SearchFilterBar: View {
         switch type {
         case .videos: "Videos"
         case .channels: "Channels"
+        case .playlists: "Playlists"
         }
     }
 }

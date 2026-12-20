@@ -17,7 +17,9 @@ enum VideoPages {
 
     static func search(_ root: JSON) -> VideoSearchResults {
         let list = root.first("twoColumnSearchResultsRenderer")["primaryContents"]["sectionListRenderer"]["contents"]
-        return VideoSearchResults(channels: channels(list), videos: page(list))
+        // A Mix (`RD…`) is YouTube's own endless queue: it can't be opened as a page of videos.
+        return VideoSearchResults(channels: channels(list), videos: page(list),
+                                  playlists: playlists(list).filter { !$0.id.hasPrefix("RD") })
     }
 
     /// The next page of any list: Home, search, a channel's videos or Up Next.
@@ -434,9 +436,11 @@ enum VideoPages {
         for key in ["gridPlaylistRenderer", "playlistRenderer"] {
             for row in root.objects(key) {
                 guard let id = row["playlistId"].nonEmpty else { continue }
-                let counts = [row["videoCountText"].text, row["videoCountShortText"].text].filter { !$0.isEmpty }
+                var counts = [row["videoCountText"].text, row["videoCountShortText"].text].filter { !$0.isEmpty }
+                // Search results give the number alone.
+                if counts.isEmpty, let number = row["videoCount"].nonEmpty { counts = [number == "1" ? "1 video" : "\(number) videos"] }
                 add(VideoPlaylistSummary(id: id, title: row["title"].text, count: counts.first, thumbnail: bestSource(row["thumbnail"])
-                                         ?? row["thumbnail"].bestThumbnail))
+                                         ?? row["thumbnail"].bestThumbnail ?? row["thumbnails"][0].bestThumbnail))
             }
         }
         return found

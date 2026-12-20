@@ -131,8 +131,17 @@ struct VideoPlaylistView: View {
     @State private var options = DigestListOptions()
     /// The videos to summarize once the listener has confirmed who reads them.
     @State private var confirming: [Video]?
+    /// Videos taken out of this playlist here, hidden at once and not asked for again.
+    @State private var removed: Set<String> = []
+    @State private var removalFailed = false
 
-    private var systemImage: String { playlistId == "WL" ? "clock" : "hand.thumbsup" }
+    private var systemImage: String { playlistId == "WL" ? "clock" : playlistId == "LL" ? "hand.thumbsup" : "list.bullet.rectangle" }
+
+    /// Any playlist but Watch Later and Liked videos (which have their own ways) can have
+    /// videos taken out of it, signed in; YouTube refuses for one the account only saved.
+    private var canRemove: Bool {
+        app.roster.active.isSignedIn && !app.roster.active.isExpired && !["WL", "LL"].contains(playlistId)
+    }
 
     var body: some View {
         Group {
@@ -169,6 +178,11 @@ struct VideoPlaylistView: View {
         .safeAreaInset(edge: .bottom) { DigestProgressBar() }
         .animation(.smooth, value: app.digests.isRunning)
         .summarizeConfirmation($confirming)
+        .alert("Couldn't Remove Video", isPresented: $removalFailed) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("YouTube only lets you take videos out of playlists you made.")
+        }
         .navigationTitle(title)
         .task { await load() }
         .digestsLoaded()
@@ -193,9 +207,10 @@ struct VideoPlaylistView: View {
             }
             .frame(maxWidth: .infinity, minHeight: 320)
         case .loaded(let page) where page.videos.isEmpty:
-            ContentUnavailableView(playlistId == "WL" ? "Nothing Saved for Later" : "No Liked Videos", systemImage: systemImage,
+            ContentUnavailableView(playlistId == "WL" ? "Nothing Saved for Later" : playlistId == "LL" ? "No Liked Videos" : "No Videos",
+                                   systemImage: systemImage,
                                    description: Text(playlistId == "WL" ? "Videos you save to Watch Later on YouTube appear here."
-                                                     : "Videos you like appear here."))
+                                                     : playlistId == "LL" ? "Videos you like appear here." : "This playlist has no videos."))
                 .frame(maxWidth: .infinity, minHeight: 320)
         case .loaded(let page):
             let videos = shown(page.videos)
@@ -223,7 +238,8 @@ struct VideoPlaylistView: View {
                     .padding(.top, 6)
             }
             if Platform.isMac {
-                VideoCardGrid(videos: section.videos, summarize: digests ? { confirming = [$0] } : nil, showsMarks: true)
+                VideoCardGrid(videos: section.videos, remove: canRemove ? { take($0) } : nil, removeTitle: "Remove from Playlist",
+                              summarize: digests ? { confirming = [$0] } : nil, showsMarks: true)
             } else {
                 ForEach(section.videos) { video in
                     VStack(alignment: .leading, spacing: 8) {
@@ -236,6 +252,9 @@ struct VideoPlaylistView: View {
                                 if digests, !app.digests.rewritable(in: [video]).isEmpty {
                                     Button("Rewrite Summary", systemImage: "arrow.triangle.2.circlepath") { confirming = [video] }
                                 }
+                                if canRemove {
+                                    Button("Remove from Playlist", systemImage: "minus.circle", role: .destructive) { take(video) }
+                                }
                             }
                         if digests { DigestLine(video: video) { confirming = [video] } }
                     }
@@ -247,7 +266,22 @@ struct VideoPlaylistView: View {
 
     /// Watch Later without what was taken out of it here, so a removal shows at once.
     private func shown(_ videos: [Video]) -> [Video] {
-        playlistId == "WL" ? videos.filter { app.watchLater[$0.id] != false && !library.isSetAside($0.id) } : videos
+        playlistId == "WL" ? videos.filter { app.watchLater[$0.id] != false && !library.isSetAside($0.id) }
+                           : videos.filter { !removed.contains($0.id) }
+    }
+
+    /// Out of the list at once; back, with a message, if YouTube won't.
+    private func take(_ video: Video) {
+        removed.insert(video.id)
+        Task {
+            if await app.removeFromVideoPlaylist(video.id, playlistId: playlistId) {
+                // The next load must not bring it back from a kept page.
+                await app.music.clearPageCache()
+            } else {
+                removed.remove(video.id)
+                removalFailed = true
+            }
+        }
     }
 
     /// Everything on Watch Later is in it: its menus offer Remove.
@@ -404,7 +438,7 @@ struct SavedVideoPlaylistsView: View {
 
 /// A playlist as a card: its first video's frame stacked over two cards behind it, the way a
 /// playlist is drawn on YouTube, with how many videos it holds.
-private struct SavedPlaylistCard: View {
+struct SavedPlaylistCard: View {
     let title: String
     let count: String?
     let thumbnail: URL?
