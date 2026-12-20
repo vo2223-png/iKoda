@@ -7,6 +7,7 @@ struct TVVideoPage: View {
     @Environment(TVModel.self) private var model
     @State private var page: WatchPage?
     @State private var failure: String?
+    @FocusState private var primaryFocused: Bool
 
     private var digest: VideoDigest? { model.digests[video.id] }
     private var isSummarizing: Bool { model.summarizing.contains(video.id) }
@@ -29,6 +30,7 @@ struct TVVideoPage: View {
             }
             .padding(.horizontal, 60).padding(.vertical, 30)
         }
+        .defaultFocus($primaryFocused, true)
         .task { page = try? await model.music.watchPage(video.id) }
     }
 
@@ -47,11 +49,13 @@ struct TVVideoPage: View {
                         Button { model.playRequest = TVPlayRequest(video: video, start: resume) } label: {
                             Label("Resume \(clock(resume))", systemImage: "play.fill").lineLimit(1).fixedSize()
                         }
+                        .focused($primaryFocused)
                         Button { model.playRequest = TVPlayRequest(video: video) } label: {
                             Label("Restart", systemImage: "arrow.counterclockwise").lineLimit(1).fixedSize()
                         }
                     } else {
                         Button { model.playRequest = TVPlayRequest(video: video) } label: { Label("Play", systemImage: "play.fill") }
+                            .focused($primaryFocused)
                     }
                     NavigationLink {
                         TVTranscriptView(video: video)
@@ -60,6 +64,9 @@ struct TVVideoPage: View {
                     }
                 }
                 .padding(.top, 12)
+                // A full-width focus section, so Up from any card below reaches these buttons.
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .focusSection()
             }
         }
     }

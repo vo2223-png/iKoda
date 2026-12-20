@@ -103,6 +103,14 @@ struct TVVideoCard: View {
         }
         .buttonStyle(.card)
         .contextMenu {
+            if let resume = model.resumePoint(of: video) {
+                Button("Resume \(clock(resume))", systemImage: "play.fill") {
+                    model.playRequest = TVPlayRequest(video: video, start: resume)
+                }
+                Button("Play from Start", systemImage: "arrow.counterclockwise") {
+                    model.playRequest = TVPlayRequest(video: video)
+                }
+            }
             if model.pageVideo == nil {
                 Button("Open Video Page", systemImage: "text.alignleft") { model.pageVideo = video }
             }
