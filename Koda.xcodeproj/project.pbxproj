@@ -12,6 +12,7 @@
 		4B1D000000000000000B0001 /* KodaCore in Frameworks */ = {isa = PBXBuildFile; productRef = 4B1D000000000000000B0002 /* KodaCore */; };
 		4B1D000000000000000C0001 /* KodaShare.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 4B1D000000000000000C0000 /* KodaShare.appex */; platformFilter = ios; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		4B1D000000000000000D0001 /* KodaMacWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 4B1D000000000000000D0000 /* KodaMacWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		4B1D000000000000000E0001 /* KodaCore in Frameworks */ = {isa = PBXBuildFile; productRef = 4B1D000000000000000E0002 /* KodaCore */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -70,6 +71,7 @@
 		4B1D000000000000000B0000 /* Koda.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Koda.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		4B1D000000000000000C0000 /* KodaShare.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = KodaShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		4B1D000000000000000D0000 /* KodaMacWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = KodaMacWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		4B1D000000000000000E0000 /* Koda.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Koda.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -91,6 +93,11 @@
 		4B1D000000000000000C0009 /* KodaShare */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = KodaShare;
+			sourceTree = "<group>";
+		};
+		4B1D000000000000000E0011 /* KodaTV */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = KodaTV;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -133,6 +140,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		4B1D000000000000000E0004 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				4B1D000000000000000E0001 /* KodaCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -143,6 +158,7 @@
 				4B1D000000000000000A000A /* Shared */,
 				4B1D000000000000000A0009 /* KodaWidgets */,
 				4B1D000000000000000C0009 /* KodaShare */,
+				4B1D000000000000000E0011 /* KodaTV */,
 				1FA79FA5307FF22C0099A7C2 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -155,6 +171,7 @@
 				4B1D000000000000000D0000 /* KodaMacWidgets.appex */,
 				4B1D000000000000000C0000 /* KodaShare.appex */,
 				4B1D000000000000000B0000 /* Koda.app */,
+				4B1D000000000000000E0000 /* Koda.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -277,6 +294,29 @@
 			productReference = 4B1D000000000000000D0000 /* KodaMacWidgets.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		4B1D000000000000000E0006 /* KodaTV */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 4B1D000000000000000E0007 /* Build configuration list for PBXNativeTarget "KodaTV" */;
+			buildPhases = (
+				4B1D000000000000000E0003 /* Sources */,
+				4B1D000000000000000E0004 /* Frameworks */,
+				4B1D000000000000000E0005 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				4B1D000000000000000E0011 /* KodaTV */,
+			);
+			name = KodaTV;
+			packageProductDependencies = (
+				4B1D000000000000000E0002 /* KodaCore */,
+			);
+			productName = KodaTV;
+			productReference = 4B1D000000000000000E0000 /* Koda.app */;
+			productType = "com.apple.product-type.application";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -300,6 +340,9 @@
 						CreatedOnToolsVersion = 26.5;
 					};
 					4B1D000000000000000D0005 = {
+						CreatedOnToolsVersion = 26.5;
+					};
+					4B1D000000000000000E0006 = {
 						CreatedOnToolsVersion = 26.5;
 					};
 				};
@@ -326,6 +369,7 @@
 				4B1D000000000000000C0005 /* KodaShare */,
 				4B1D000000000000000B0006 /* KodaMac */,
 				4B1D000000000000000D0005 /* KodaMacWidgets */,
+				4B1D000000000000000E0006 /* KodaTV */,
 			);
 		};
 /* End PBXProject section */
@@ -366,6 +410,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		4B1D000000000000000E0005 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -398,6 +449,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		4B1D000000000000000D0006 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4B1D000000000000000E0003 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -909,6 +967,58 @@
 			};
 			name = Release;
 		};
+		4B1D000000000000000E0008 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 4;
+				DEVELOPMENT_TEAM = 5JAG6726NL;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = Koda;
+				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
+				MARKETING_VERSION = 0.4;
+				PRODUCT_BUNDLE_IDENTIFIER = com.vullnetosmani.koda;
+				PRODUCT_NAME = Koda;
+				SDKROOT = appletvos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SUPPORTED_PLATFORMS = "appletvos appletvsimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 3;
+				TVOS_DEPLOYMENT_TARGET = 26.0;
+			};
+			name = Debug;
+		};
+		4B1D000000000000000E0009 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 4;
+				DEVELOPMENT_TEAM = 5JAG6726NL;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = Koda;
+				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
+				MARKETING_VERSION = 0.4;
+				PRODUCT_BUNDLE_IDENTIFIER = com.vullnetosmani.koda;
+				PRODUCT_NAME = Koda;
+				SDKROOT = appletvos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SUPPORTED_PLATFORMS = "appletvos appletvsimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 3;
+				TVOS_DEPLOYMENT_TARGET = 26.0;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -966,6 +1076,15 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		4B1D000000000000000E0007 /* Build configuration list for PBXNativeTarget "KodaTV" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4B1D000000000000000E0008 /* Debug */,
+				4B1D000000000000000E0009 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
@@ -981,6 +1100,10 @@
 			productName = KodaCore;
 		};
 		4B1D000000000000000B0002 /* KodaCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = KodaCore;
+		};
+		4B1D000000000000000E0002 /* KodaCore */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = KodaCore;
 		};

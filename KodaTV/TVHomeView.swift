@@ -1,0 +1,75 @@
+import KodaCore
+import SwiftUI
+
+/// Home: what was left unfinished here, videos like the last one watched, then a few subjects.
+/// Signed out, YouTube sends no Home of its own, so it is built from searches, as on the iPhone.
+struct TVHomeView: View {
+    private struct Shelf: Identifiable {
+        let title: String
+        let videos: [Video]
+        var id: String { title }
+    }
+
+    private static let subjects = [
+        ("Popular this week", "popular videos this week"),
+        ("Science and learning", "science explained"),
+        ("Documentaries", "full documentary"),
+        ("News", "news today"),
+    ]
+
+    @Environment(TVModel.self) private var model
+    @State private var shelves: [Shelf] = []
+    @State private var failure: String?
+    @State private var isLoading = true
+
+    private var unfinished: [Video] {
+        model.library.watched.filter { model.resumePoint(of: $0) != nil }.prefix(12).map { $0 }
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 20) {
+                    if !unfinished.isEmpty { TVShelfRow(title: "Continue Watching", videos: unfinished) }
+                    ForEach(shelves) { TVShelfRow(title: $0.title, videos: $0.videos) }
+                    if shelves.isEmpty { TVStatus(message: isLoading ? nil : failure) { Task { await load() } } }
+                }
+                .padding(.horizontal, 60)
+            }
+            .navigationDestination(for: Video.self) { TVVideoPage(video: $0) }
+        }
+        .task { await load() }
+    }
+
+    private func load() async {
+        isLoading = true
+        failure = nil
+        defer { isLoading = false }
+        var queries = Self.subjects.map { (title: $0.0, query: $0.1, seed: String?.none) }
+        if let last = model.library.watched.first {
+            queries.insert((title: "More like \(last.title)", query: "", seed: last.id), at: 0)
+        }
+        let music = model.music
+        let built = await withTaskGroup(of: (Int, Shelf?).self) { group in
+            for (index, item) in queries.enumerated() {
+                group.addTask {
+                    let videos: [Video]
+                    if let seed = item.seed {
+                        videos = (try? await music.watchPage(seed).related.videos) ?? []
+                    } else {
+                        videos = (try? await music.searchVideos(item.query).videos.videos) ?? []
+                    }
+                    return (index, videos.isEmpty ? nil : Shelf(title: item.title, videos: videos))
+                }
+            }
+            var byIndex: [Int: Shelf] = [:]
+            for await (index, shelf) in group { if let shelf { byIndex[index] = shelf } }
+            return byIndex.keys.sorted().compactMap { byIndex[$0] }
+        }
+        if built.isEmpty {
+            failure = "Couldn't reach YouTube. Check your connection."
+        } else {
+            shelves = built
+        }
+    }
+}

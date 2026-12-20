@@ -1,0 +1,21 @@
+import AVFoundation
+import KodaCore
+import SwiftUI
+
+@main
+struct KodaTVApp: App {
+    @State private var model = TVModel()
+
+    init() {
+        try? AVAudioSession.sharedInstance().setCategory(.playback)
+    }
+
+    var body: some Scene {
+        WindowGroup {
+            TVRootView()
+                .environment(model)
+                .preferredColorScheme(.dark)
+                .tint(TVTheme.lace)
+        }
+    }
+}

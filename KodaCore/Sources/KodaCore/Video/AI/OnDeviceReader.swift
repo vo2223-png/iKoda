@@ -1,3 +1,4 @@
+#if !os(tvOS)
 import Foundation
 import FoundationModels
 
@@ -194,3 +195,4 @@ enum OnDeviceError: LocalizedError {
         }
     }
 }
+#endif

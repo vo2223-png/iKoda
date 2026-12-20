@@ -1,0 +1,80 @@
+import KodaCore
+import SwiftUI
+
+/// How summaries are written, and what this Apple TV keeps.
+struct TVSettingsView: View {
+    @Environment(TVModel.self) private var model
+
+    var body: some View {
+        @Bindable var model = model
+        NavigationStack {
+            List {
+                Section {
+                    if model.savedProviders.isEmpty {
+                        Text("Summaries are written by your own AI provider. Add its API key in Koda on your iPhone or Mac, and it appears here through iCloud Keychain. Apple Intelligence isn't available on Apple TV.")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Picker("Provider", selection: Binding(get: { model.activeProvider }, set: { model.providerChoice = $0 })) {
+                            ForEach(model.savedProviders) { Text($0.title).tag(Optional($0)) }
+                        }
+                        if let provider = model.activeProvider {
+                            NavigationLink {
+                                TVModelPicker(provider: provider)
+                            } label: {
+                                LabeledContent("Model", value: model.chosenModels[provider] ?? "Choose")
+                            }
+                        }
+                        Picker("Detail", selection: $model.detail) {
+                            ForEach(DigestDetail.allCases) { Text($0.title).tag($0) }
+                        }
+                        Toggle("Leave Out Sponsors", isOn: $model.skipsSponsors)
+                    }
+                } header: {
+                    Text("Summaries")
+                } footer: {
+                    if let provider = model.activeProvider {
+                        Text("A video's transcript is sent to \(provider.host ?? provider.title) when you summarize it, and only then.")
+                    }
+                }
+                Section("This Apple TV") {
+                    Text("History, summaries and saved moments are kept on this Apple TV only, and tvOS may clear them when space runs low. They don't sync with your iPhone or Mac yet.")
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .navigationTitle("Settings")
+        }
+        .onAppear { model.refreshProviders() }
+    }
+}
+
+/// The models the provider's key can use, one to choose.
+private struct TVModelPicker: View {
+    let provider: AIProvider
+    @Environment(TVModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        List {
+            if let names = model.models[provider] {
+                ForEach(names, id: \.self) { name in
+                    Button {
+                        model.chooseModel(name, for: provider)
+                        dismiss()
+                    } label: {
+                        HStack {
+                            Text(name)
+                            Spacer()
+                            if model.chosenModels[provider] == name { Image(systemName: "checkmark") }
+                        }
+                    }
+                }
+            } else if let failure = model.modelFailure {
+                Text(failure).foregroundStyle(.secondary)
+            } else {
+                ProgressView()
+            }
+        }
+        .navigationTitle("\(provider.title) Models")
+        .task { await model.loadModels(for: provider) }
+    }
+}
