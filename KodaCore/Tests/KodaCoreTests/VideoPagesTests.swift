@@ -163,4 +163,21 @@ import Testing
         library.clearHistory()
         #expect(library.watched.isEmpty)
     }
+
+    /// A video kept out of history after it started leaves the list and loses its place; the
+    /// others, and a video that was never there, are untouched.
+    @Test func forgettingAWatchTakesTheEntryAndItsProgressBack() throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: "koda-forget-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let library = Library(directory: dir)
+        library.recordWatch(Video(id: "a", title: "A"))
+        library.recordWatch(Video(id: "b", title: "B"))
+        library.setProgress(30, of: 100, for: "b")
+        library.forgetWatch("b")
+        library.forgetWatch("never")
+        library.flush()
+        let reloaded = Library(directory: dir)
+        #expect(reloaded.watched.map(\.id) == ["a"])
+        #expect(reloaded.videoProgress["b"] == nil)
+    }
 }

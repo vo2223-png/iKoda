@@ -360,6 +360,7 @@ struct VideoWatchView: View {
                 .contentTransition(.symbolEffect(.replace))
                 .help(saved ? "Remove from Watch Later" : "Save to Watch Later")
             }
+            if playback.current?.id == video.id { historyCapsule }
             ShareLink(item: video.watchURL, subject: Text(shown.title)) { capsuleLabel("Share", systemImage: "square.and.arrow.up") }
                 .buttonStyle(.plain)
                 .glassEffect(.regular.interactive(), in: .capsule)
@@ -386,6 +387,27 @@ struct VideoWatchView: View {
             }
         }
         .fixedSize()
+    }
+
+    /// Keeps this viewing out of the watch history: a capsule that lights up while it is on.
+    private var historyCapsule: some View {
+        let hidden = playback.keepsOutOfHistory
+        return Button {
+            withAnimation(.smooth(duration: 0.25)) { playback.setKeepsOutOfHistory(!hidden) }
+        } label: {
+            Label(hidden ? "Not in History" : "Keep Out of History", systemImage: hidden ? "eye.slash.fill" : "eye.slash")
+                .font(.scaled(.subheadline).weight(.semibold))
+                .contentTransition(.symbolEffect(.replace))
+                .padding(.horizontal, 14)
+                .frame(height: 36)
+                .contentShape(.capsule)
+        }
+        .buttonStyle(.plain)
+        .glassEffect(hidden ? .regular.tint(.accentColor.opacity(0.5)).interactive() : .regular.interactive(), in: .capsule)
+        .sensoryFeedback(.selection, trigger: hidden)
+        .help(hidden ? "This viewing isn't saved. Click to save it again" : "Don't add this video to your watch history")
+        .accessibilityValue(hidden ? "On" : "Off")
+        .accessibilityHint("Keeps this video out of your watch history")
     }
 
     private func capsuleLabel(_ title: LocalizedStringKey, systemImage: String) -> some View {

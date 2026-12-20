@@ -268,6 +268,15 @@ public final class Library {
         save()
     }
 
+    /// Takes a watch back: the entry and how far it got, for a video kept out of history after it
+    /// had started. (`removeWatched` also drops the transcript kept for it; this does not.)
+    public func forgetWatch(_ id: String) {
+        guard watched.contains(where: { $0.id == id }) else { return }
+        watched.removeAll { $0.id == id }
+        videoProgress[id] = nil
+        save()
+    }
+
     public func removeWatched(_ id: String) {
         watched.removeAll { $0.id == id }
         videoProgress[id] = nil

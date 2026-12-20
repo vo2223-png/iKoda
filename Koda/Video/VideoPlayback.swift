@@ -56,6 +56,9 @@ final class VideoPlayback {
     private(set) var resumedFrom: TimeInterval?
     /// The video played to its end.
     private(set) var hasEnded = false
+    /// This viewing is kept out of the watch history: nothing of it is saved here (no entry, no
+    /// place to resume from) or sent to the account. It lasts for this video only.
+    private(set) var keepsOutOfHistory = false
     /// Videos the listener lined up (Play Next, Add to Queue): they play in this order when the
     /// one on ends, before anything YouTube suggests, and whether or not Autoplay is on.
     private(set) var queue: [Video] = []
@@ -126,6 +129,12 @@ final class VideoPlayback {
     @ObservationIgnored private var lastProgressSave: TimeInterval = -1
     /// Told when a video starts, for the profile's watched list.
     @ObservationIgnored var onWatch: ((Video) -> Void)?
+    /// Whether a video is already in the watched list, and taking one out again: for a video
+    /// kept out of history once it had begun.
+    @ObservationIgnored var isInHistory: ((String) -> Bool)?
+    @ObservationIgnored var onUnwatch: ((String) -> Void)?
+    /// Whether the video on was in the history before this viewing began.
+    @ObservationIgnored private var wasInHistory = false
     @ObservationIgnored var pauseMusic: (() -> Void)?
     /// The video's entry on the Lock Screen and in Control Center, and the commands behind it.
     @ObservationIgnored private lazy var lockScreen = VideoLockScreen(playback: self)
@@ -196,7 +205,7 @@ final class VideoPlayback {
         // Where it got to: every few seconds while it plays, and as it stops.
         if !isLive, duration > 0, abs(time - lastProgressSave) >= 5 || (wasPlaying && !playing) {
             lastProgressSave = time
-            onProgress?(id, time, duration)
+            saveProgress(id, time, duration)
         }
         if wasPlaying, !playing {
             reportSpan(final: true)
@@ -208,10 +217,21 @@ final class VideoPlayback {
         }
     }
 
+    /// Where it got to, unless this viewing is kept out of history.
+    private func saveProgress(_ id: String, _ position: TimeInterval, _ length: TimeInterval) {
+        if !keepsOutOfHistory { onProgress?(id, position, length) }
+    }
+
     /// The span since the last report, once the watch has played long enough to count.
     private func reportSpan(final: Bool) {
         guard let id = current?.id, playedSeconds >= Self.qualifyingSeconds else { return }
         let position = time
+        // Kept out: the span moves on unreported, so turning it off later never claims what
+        // went by as watched.
+        if keepsOutOfHistory {
+            spanStart = position
+            return
+        }
         // Nothing new since the last report (a pause right after a seek, say).
         guard abs(position - spanStart) >= 0.5 else { return }
         onWatchSpan?(id, spanStart, position, final)
@@ -237,6 +257,8 @@ final class VideoPlayback {
         cancelAutoplay()
         player.replaceCurrentItem(with: nil)
         current = video
+        keepsOutOfHistory = false
+        wasInHistory = isInHistory?(video.id) ?? false
         error = nil
         isLoading = true
         hasEnded = false
@@ -300,13 +322,26 @@ final class VideoPlayback {
                 }
                 Self.activateVideoSession()
                 player.play()
-                onWatch?(video)
+                if !keepsOutOfHistory { onWatch?(video) }
                 await loadCaptions(of: item)
             } catch is CancellationError {
             } catch {
                 guard current?.id == video.id else { return }
                 self.error = (error as? MusicError).map(Self.message) ?? "This video couldn't be played."
             }
+        }
+    }
+
+    /// Keep the video on out of the watch history, or put it back. Turned on, a video this
+    /// viewing had added leaves the list again (one that was there before stays as it was);
+    /// turned off, it is filed from now. What YouTube was already told stays with YouTube.
+    func setKeepsOutOfHistory(_ keeps: Bool) {
+        guard let video = current, keeps != keepsOutOfHistory else { return }
+        keepsOutOfHistory = keeps
+        if keeps {
+            if !wasInHistory { onUnwatch?(video.id) }
+        } else if player.currentItem != nil {
+            onWatch?(video)
         }
     }
 
@@ -445,6 +480,7 @@ final class VideoPlayback {
         cancelAutoplay()
         player.replaceCurrentItem(with: nil)
         current = nil
+        keepsOutOfHistory = false
         isPlaying = false
         isLoading = false
         error = nil
@@ -462,7 +498,7 @@ final class VideoPlayback {
     /// The last of the old video's progress and history before another replaces it.
     private func finishCurrent() {
         guard let id = current?.id, player.currentItem != nil else { return }
-        if !isLive, duration > 0 { onProgress?(id, time, duration) }
+        if !isLive, duration > 0 { saveProgress(id, time, duration) }
         if isPlaying { reportSpan(final: true) }
     }
 
@@ -575,7 +611,7 @@ final class VideoPlayback {
         time = duration
         endBoost()
         tick()
-        if let id = self.current?.id, !isLive, duration > 0 { onProgress?(id, duration, duration) }
+        if let id = self.current?.id, !isLive, duration > 0 { saveProgress(id, duration, duration) }
         reportSpan(final: true)
         // A queue plays on by itself; YouTube's pick only with Autoplay on.
         guard !queue.isEmpty || autoplays(), !isLive, let id = self.current?.id else { return }

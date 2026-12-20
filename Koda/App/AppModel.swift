@@ -233,6 +233,8 @@ final class AppModel {
         videos.onWatch = { [library] video in
             if settings.savesListeningHistory { library.recordWatch(video) }
         }
+        videos.isInHistory = { [library] id in library.watched.contains { $0.id == id } }
+        videos.onUnwatch = { [library] id in library.forgetWatch(id) }
         videos.resumePosition = { [library] id in library.videoProgress[id]?.resumeAt }
         videos.onProgress = { [library] id, position, duration in
             if settings.savesListeningHistory { library.setProgress(position, of: duration, for: id) }

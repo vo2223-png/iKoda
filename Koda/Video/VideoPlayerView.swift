@@ -349,6 +349,7 @@ struct VideoPlayerView: View {
                 ControlButton(systemImage: "chevron.backward", label: "Back", action: onBack)
             }
             Spacer(minLength: 0)
+            if isThis, playback.keepsOutOfHistory { HistoryChip().transition(.scale(scale: 0.8).combined(with: .opacity)) }
             if hasPicture {
                 RoutePicker()
                     #if os(macOS)
@@ -971,6 +972,29 @@ private struct AudioOnlyToggle: View {
     }
 }
 
+/// The "Keep Out of History" switch of both settings menus: this video only.
+private struct HistoryToggle: View {
+    let playback: VideoPlayback
+
+    var body: some View {
+        Toggle(isOn: Binding(get: { playback.keepsOutOfHistory }, set: { playback.setKeepsOutOfHistory($0) })) {
+            Label("Keep Out of History", systemImage: "eye.slash")
+        }
+    }
+}
+
+/// Says over the picture that this viewing is not being saved.
+private struct HistoryChip: View {
+    var body: some View {
+        Label("Not in History", systemImage: "eye.slash.fill")
+            .font(.scaled(.caption).weight(.semibold))
+            .padding(.horizontal, 10)
+            .frame(height: 32)
+            .glassEffect(.regular, in: .capsule)
+            .accessibilityElement(children: .combine)
+    }
+}
+
 /// Quality, speed and captions, as submenus that show what's chosen.
 private struct VideoSettingsMenu: View {
     let playback: VideoPlayback
@@ -979,6 +1003,7 @@ private struct VideoSettingsMenu: View {
     var body: some View {
         Menu {
             AudioOnlyToggle(playback: playback)
+            HistoryToggle(playback: playback)
             Divider()
             Picker(selection: Binding(get: { playback.quality }, set: { playback.setQuality($0) })) {
                 Text("Auto").tag(0)
@@ -1670,6 +1695,7 @@ private struct MacVideoSettingsMenu: View {
     var body: some View {
         Menu {
             AudioOnlyToggle(playback: playback)
+            HistoryToggle(playback: playback)
             Divider()
             Picker(selection: Binding(get: { playback.quality }, set: { playback.setQuality($0) })) {
                 Text("Auto").tag(0)
