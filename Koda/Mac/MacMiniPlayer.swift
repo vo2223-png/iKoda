@@ -35,6 +35,7 @@ struct MacMiniPlayerView: View {
         .background(.background)
         .ignoresSafeArea()
         .onHover { hovering = $0 }
+        .playsOnSpaceBar()
         .animation(.smooth(duration: 0.3), value: showsControls)
         .animation(.smooth(duration: 0.3), value: player.current?.id)
     }
@@ -69,14 +70,16 @@ struct MacMiniPlayerView: View {
 }
 
 /// The Dock icon's menu, as Music's: the song playing, then Play or Pause, Next and Previous.
+/// Also starts Space as play/pause once the app has launched (SpaceBarPlayback).
 final class KodaMacAppDelegate: NSObject, NSApplicationDelegate {
     /// Set as the app starts; the delegate is made by SwiftUI, before the app's objects exist.
     @MainActor static weak var model: AppModel?
 
-    /// The Dock forgets a picked icon when Koda quits.
+    /// The Dock forgets a picked icon when Koda quits; Space starts playing and pausing (SpaceBarPlayback).
     @MainActor
     func applicationDidFinishLaunching(_ notification: Notification) {
         Self.model?.settings.appIcon.apply()
+        if let model = Self.model { SpaceBarPlayback.shared.start(model: model) }
     }
 
     @MainActor

@@ -96,6 +96,8 @@ struct VideoLibraryView: View {
     @State private var archivedCount = 0
 
     private var signedIn: Bool { !Platform.isMac && app.roster.active.isSignedIn && !app.roster.active.isExpired }
+    /// Downloads get a row once there is one; the Mac lists them in the sidebar.
+    private var hasDownloads: Bool { !Platform.isMac && !app.videoDownloads.videos.isEmpty }
 
     var body: some View {
         Group {
@@ -134,6 +136,11 @@ struct VideoLibraryView: View {
             } else {
                 List {
                     Section {
+                        if hasDownloads {
+                            NavigationLink(value: Route.videoDownloads) {
+                                Label("Downloads", systemImage: "arrow.down.circle")
+                            }
+                        }
                         if signedIn {
                             NavigationLink(value: Route.videoPlaylist(id: "WL", title: "Watch Later")) {
                                 Label("Watch Later", systemImage: "clock")
@@ -220,14 +227,14 @@ struct VideoLibraryView: View {
                         } header: {
                             if !section.title.isEmpty {
                                 sectionTitle(section.title)
-                            } else if (signedIn || !library.savedMoments.isEmpty), !library.watched.isEmpty {
+                            } else if (signedIn || hasDownloads || !library.savedMoments.isEmpty), !library.watched.isEmpty {
                                 sectionTitle("History")
                             }
                         }
                     }
                 }
                 .listStyle(.plain)
-                .overlay { if library.watched.isEmpty, !signedIn { empty } }
+                .overlay { if library.watched.isEmpty, !signedIn, !hasDownloads { empty } }
                 .safeAreaInset(edge: .bottom) { DigestProgressBar() }
                 .toolbar {
                     if !library.watched.isEmpty {

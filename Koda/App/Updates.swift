@@ -35,9 +35,11 @@ final class UpdateCenter {
     /// Runs before the Mac quits to put the new version in place: the app saves what it holds.
     @ObservationIgnored var beforeRelaunch: (() -> Void)?
 
-    /// The repository Koda is released from.
-    static let releases = URL(string: "https://github.com/Ivorisnoob/iKoda/releases")!
-    private static let feed = URL(string: "https://api.github.com/repos/Ivorisnoob/iKoda/releases/latest")!
+    /// The repository this build is released from: the fork's own. Ivorisnoob's builds carry another
+    /// bundle id, so offering them here would never update this app. A fork with no release yet
+    /// answers 404, which counts as nothing new.
+    static let releases = URL(string: "https://github.com/vo2223-png/iKoda/releases")!
+    private static let feed = URL(string: "https://api.github.com/repos/vo2223-png/iKoda/releases/latest")!
 
     private enum Keys {
         static let automatic = "koda.updates.automatic"

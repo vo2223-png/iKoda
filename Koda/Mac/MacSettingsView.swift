@@ -5,13 +5,14 @@ import UniformTypeIdentifiers
 
 /// A part of the Mac's Settings window.
 enum MacSettingsPane: String, CaseIterable, Identifiable {
-    case profile, playback, lyrics, assistant, appearance, lastFM, discord, privacy, storage, backup, about
+    case profile, cloud, playback, lyrics, assistant, appearance, lastFM, discord, privacy, storage, backup, about
 
     var id: Self { self }
 
     var title: String {
         switch self {
         case .profile: "Profiles"
+        case .cloud: "Koda Cloud"
         case .playback: "Playback"
         case .lyrics: "Lyrics"
         case .assistant: "Ask This Video"
@@ -28,6 +29,7 @@ enum MacSettingsPane: String, CaseIterable, Identifiable {
     var systemImage: String {
         switch self {
         case .profile: "person.crop.circle.fill"
+        case .cloud: "cloud.fill"
         case .playback: "play.fill"
         case .lyrics: "quote.bubble.fill"
         case .assistant: "apple.intelligence"
@@ -44,6 +46,7 @@ enum MacSettingsPane: String, CaseIterable, Identifiable {
     var tint: Color {
         switch self {
         case .profile: .accentColor
+        case .cloud: .cyan
         case .playback: .indigo
         case .lyrics: .purple
         case .assistant: .pink
@@ -76,9 +79,14 @@ struct MacSettingsView: View {
         TabView(selection: $pane) {
             ForEach(MacSettingsPane.allCases) { item in
                 Tab(item.title, systemImage: item.systemImage, value: item) {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 22) { paneContent(item) }
-                            .padding(24)
+                    if item == .cloud {
+                        // A grouped Form scrolls by itself.
+                        CloudSettingsView()
+                    } else {
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 22) { paneContent(item) }
+                                .padding(24)
+                        }
                     }
                 }
             }
@@ -140,6 +148,7 @@ struct MacSettingsView: View {
     private func paneContent(_ pane: MacSettingsPane) -> some View {
         switch pane {
         case .profile: MacProfilePane()
+        case .cloud: CloudSettingsView()
         case .playback: MacPlaybackPane()
         case .lyrics: MacLyricsPane()
         case .appearance: MacAppearancePane()
@@ -532,6 +541,14 @@ private struct MacPlaybackPane: View {
                     .labelsHidden()
                     .fixedSize()
                 }
+                MacSettingsRow(title: "Download quality", detail: "What the download sheet picks first; downloads go up to 1080p.") {
+                    Picker("Download quality", selection: Binding(get: { app.videoDownloads.defaultLines },
+                                                                  set: { app.videoDownloads.defaultLines = $0 })) {
+                        ForEach(VideoDownloads.qualityChoices, id: \.self) { Text(VideoQualityName.download($0)).tag($0) }
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                }
                 MacSettingsToggle(title: "Autoplay next video", detail: "When a video ends, the next in Up Next starts after a short countdown.",
                                   isOn: $settings.autoplaysVideos)
                 MacSettingsToggle(title: "History: subscribed channels only",
@@ -696,6 +713,19 @@ private struct MacAppearancePane: View {
             }
         }
         MacTypographyGroup()
+        if FestiveSeason.isSnowing(on: .now) {
+            MacSettingsGroup(title: "Christmas") {
+                MacSettingsToggle(title: "Snow",
+                                  detail: "Snow falls until 6 January and settles on Home's covers and the player bar; a quick sweep of the pointer stirs it and brushes it off. It rests with Reduce Motion or Low Power Mode on, and never falls over a video.",
+                                  isOn: $settings.festiveSnow)
+                MacSettingsToggle(title: "Fairy lights",
+                                  detail: "A garland across Home and a row of lights along the player bar, in the playing song's colours, flashing on its beat once Koda has the whole song.",
+                                  isOn: $settings.festiveLights)
+                MacSettingsToggle(title: "Christmas on Home",
+                                  detail: "YouTube Music's holiday playlists, your artists' Christmas songs, a Christmas station on Radio, and a present that opens on Christmas Eve.",
+                                  isOn: $settings.festiveMusic)
+            }
+        }
         MacSettingsGroup(title: "Home") {
             MacSettingsToggle(title: "Your Mix",
                               detail: "A mix of radios from the artists you play most, at the top of Home.",

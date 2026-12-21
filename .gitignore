@@ -13,3 +13,6 @@ build/
 # Fonts are bundled from local files only: several are licensed for personal use, and this repo is public.
 /Koda/Fonts/*
 !/Koda/Fonts/.gitkeep
+
+# Koda Cloud client libraries, built by CloudFFI/build-client.sh
+CloudFFI/lib/

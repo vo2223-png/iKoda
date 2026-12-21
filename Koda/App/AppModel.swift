@@ -22,8 +22,21 @@ final class AppModel {
     let profilePhotos: ProfilePhotos
     /// The active profile's Home, shared by the phone's tab and the Mac's page; a new one per profile.
     private(set) var home: HomeModel
+    /// The active profile's plays and the recaps told from them (Koda/Recap).
+    let recap: RecapModel
+    /// A recap's story asked for from outside a page (its notification, Siri), shown over the app.
+    var recapStory: RecapPeriod?
     let settings = AppSettings()
     let downloads: Downloads
+    /// Videos kept to watch without a connection (`VideoDownloads`).
+    let videoDownloads: VideoDownloads
+    /// A video whose download sheet is open (Download… in its menu or on its page).
+    var videoDownloadTarget: Video?
+    /// Keep offline (everywhere): saved albums, playlists and own playlists whose songs stay downloaded.
+    let keeper: OfflineKeeper
+    /// Something another device sent here to play, offered rather than played: a song or video
+    /// opened there (Send to Device's Open There), or one played there too long ago.
+    var sentOffer: SentOffer?
     let lastFM: LastFM
     /// The video player, beside the songs' (Koda/Video).
     let videos: VideoPlayback
@@ -42,6 +55,11 @@ final class AppModel {
     @ObservationIgnored var syncLoop: Task<Void, Never>?
     /// The playing song on Discord; the Mac only, where the Discord app takes it from Koda directly.
     let discord: DiscordPresence?
+    /// Koda Cloud: the active profile's library in step with its other devices (Koda/Cloud).
+    let cloud: CloudService
+    /// Koda Cloud's live connection: the profile's other devices that are on, what they play,
+    /// controlling them and Play Here (Cloud/CloudLive.swift).
+    let live: CloudLive
 
     var isNowPlayingPresented = false
     /// A song list is selecting (iPhone): the mini player steps away with the tab bar, as
@@ -68,6 +86,11 @@ final class AppModel {
     var pendingRoute: Route?
     /// Songs waiting for the listener to pick a playlist for them.
     var playlistTarget: PlaylistTarget?
+    /// The song the share sheet is finding on other services.
+    var shareTarget: ShareTarget?
+    /// Finds songs on Spotify, Apple Music and the rest for the share sheet, and remembers
+    /// what it found this run.
+    let songLinks = SongLinkFinder(appVersion: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0")
     /// A shared link that could not be opened, shown as an alert.
     var linkError: String?
     /// Why Copy Transcript from a thumbnail's menu came back empty-handed.
@@ -82,6 +105,10 @@ final class AppModel {
     var tvSends = 0
     /// An update to the paired Apple TVs is on its way.
     var tvUpdating = false
+    /// A Spotify link being found on YouTube Music (`SpotifyImportSheet`).
+    var spotifyTarget: SpotifyTarget?
+    /// Turns Spotify links into YouTube Music songs, albums and playlists.
+    let spotify: SpotifyResolver
     /// The sheet that adds a profile, asked for from a toolbar menu, the profile page or the Mac's sidebar.
     var isAddingProfile = false
     /// The pane the Mac's Settings window should show when it next opens or is already open.
@@ -148,6 +175,16 @@ final class AppModel {
     @ObservationIgnored private var downloadActivity: DownloadActivityController?
     #endif
 
+    struct ShareTarget: Identifiable {
+        let id = UUID()
+        let song: Song
+    }
+
+    struct SpotifyTarget: Identifiable {
+        let id = UUID()
+        let url: URL
+    }
+
     struct PlaylistTarget: Identifiable {
         let id = UUID()
         let songs: [Song]
@@ -198,6 +235,7 @@ final class AppModel {
         let keychain = AccountKeychain(directory: directory)
         self.keychain = keychain
         music = YouTubeMusic(accounts: AccountSessions(store: keychain))
+        spotify = SpotifyResolver(music: music, appVersion: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0")
         // A song that reached the player without its album is asked about once, so it can have its cover too.
         motionArtwork = MotionArtwork(directory: URL.cachesDirectory.appending(path: "MotionArtwork")) { [music] id in
             try await music.songDetails(id)?.album
@@ -213,7 +251,11 @@ final class AppModel {
         library = Library(directory: roster.folder(for: roster.activeID))
         library.deviceName = Self.deviceName
         sync = LibrarySync(library: library, deviceID: Self.syncDeviceID(in: directory))
+        cloud = CloudService(library: library)
+        cloud.profileName = { [roster] in roster.active.name }
+        live = CloudLive(cloud: cloud, player: player, library: library, music: music)
         home = HomeModel(profile: roster.activeID)
+        recap = RecapModel(library: library)
         sleepTimer = SleepTimer(player: player)
         let settings = settings
         // Songs can be gigabytes; they come back from YouTube, so they stay out of iCloud backups.
@@ -225,10 +267,39 @@ final class AppModel {
         let audio = AudioStore(directory: audioDirectory, cacheLimit: settings.cacheLimit.rawValue)
         player.audioStore = audio
         downloads = Downloads(store: audio, music: music)
-        player.onSongStarted = { [library, videos] song in
+        // Videos are hundreds of megabytes each and come back from YouTube, so they stay out of backups too.
+        var videoDirectory = directory.appending(path: "Videos")
+        try? FileManager.default.createDirectory(at: videoDirectory, withIntermediateDirectories: true)
+        try? videoDirectory.setResourceValues(values)
+        let videoDownloads = VideoDownloads(directory: videoDirectory, music: music)
+        self.videoDownloads = videoDownloads
+        // A downloaded video plays from its file, connection or not.
+        videos.localFile = { id in videoDownloads.fileURL(for: id) }
+        videoDownloads.onFinished = { _, file in
+            guard Platform.isMac == false, settings.savesVideosToPhotos else { return }
+            Task { try? await PhotosSaver.save(file) }
+        }
+        keeper = OfflineKeeper(downloads: downloads, music: music, library: library)
+        cloud.keeper = keeper
+        player.onSongStarted = { [videos] _ in
             // A song and a video never play over each other.
             videos.pause()
-            if settings.savesListeningHistory { library.recordPlay(song) }
+        }
+        // A play enters the history once heard for 15 s, as on Android: skips leave nothing,
+        // and each play keeps how long it was heard (what Recap is told from).
+        player.onPlayCounted = { [library] id, song, started, heard in
+            if settings.savesListeningHistory { library.recordPlay(song, at: started, heard: heard, id: id) }
+        }
+        // A play another device handed over with Play Here: the same play, under the moment it
+        // started there, so the account's history keeps one play of it.
+        player.onPlayCarried = { [library] id, song, started, heard in
+            if settings.savesListeningHistory { library.recordCarriedPlay(song, at: started, heard: heard, id: id) }
+        }
+        player.onPlayHeard = { [library, cloud] id, heard in
+            if settings.savesListeningHistory {
+                library.amendPlay(id, heard: heard)
+                cloud.heard(play: id, seconds: heard)
+            }
         }
         videos.onWatch = { [library] video in
             if settings.savesListeningHistory { library.recordWatch(video) }
@@ -264,6 +335,11 @@ final class AppModel {
                            duration: song.duration ?? player.duration, isVideo: song.isVideo)
         }
         lastFM.isPaused = !settings.savesListeningHistory
+        // Play Here hands a play on with whether it was scrobbled, so it is scrobbled once.
+        live.scrobbled = { [lastFM] occurrence in lastFM.hasScrobbled(occurrence) }
+        live.carryScrobble = { [lastFM] occurrence, heard, started, scrobbled in
+            lastFM.carryOn(occurrence, heard: heard, startedAt: started, scrobbled: scrobbled)
+        }
         // Plays that waited out a network failure or a rate limit go when it's over.
         Task { [lastFM] in
             while !Task.isCancelled {
@@ -294,6 +370,15 @@ final class AppModel {
             return await LockScreenAnimatedArt.artwork(for: song, app: self)
         }
         connectAccounts()
+        // Koda Cloud: a mark kept offline syncs, the account's profile name becomes this
+        // profile's, and what another device sends here is carried out.
+        keeper.onChange = { [cloud] in cloud.syncSoon(after: .seconds(1)) }
+        cloud.onProfileName = { [roster] id, name in roster.update(id) { $0.name = name } }
+        cloud.carryOutSent = { [weak self] action, item, from in self?.carryOutSent(action, item: item, from: from) }
+        live.carryOutSent = { [weak self] action, item, from in self?.carryOutSent(action, item: item, from: from) }
+        keeper.open(folder: roster.folder(for: roster.activeID))
+        cloud.open(profile: roster.activeID, folder: roster.folder(for: roster.activeID))
+        live.start()
         Task { [weak self, motionArtwork] in
             let known = await motionArtwork.knownAlbumCovers()
             self?.albumMotion.merge(known) { found, _ in found }
@@ -310,6 +395,10 @@ final class AppModel {
         if !settings.hasSeenOnboarding {
             if library.liked.isEmpty, library.recent.isEmpty, roster.profiles.count == 1, !roster.active.isSignedIn {
                 onboarding = .welcome
+                // Nothing to look back on yet: this season's "Recap is here" isn't for them.
+                settings.setRecapSplashYear(RecapSplash.year(on: .now), for: roster.activeID)
+                // Nor is the Christmas icon: the Home Screen has only just placed the usual one.
+                if FestiveSeason.isSnowing(on: .now) { settings.festiveIconYear = FestiveSeason.christmasYear(of: .now) }
             } else {
                 settings.hasSeenOnboarding = true
             }
@@ -327,6 +416,8 @@ final class AppModel {
         library.open(directory: roster.folder(for: id))
         home = HomeModel(profile: id)
         roster.setActive(id)
+        keeper.open(folder: roster.folder(for: id))
+        cloud.open(profile: id, folder: roster.folder(for: id))
         moveSession(from: leaving, to: profile)
         sync.reset()
         syncSoon()
@@ -336,10 +427,15 @@ final class AppModel {
     func deleteProfile(_ id: UUID) {
         guard let profile = roster.profile(id) else { return }
         var next: KodaProfile?
+        if id == roster.activeID { cloud.leave() } else {
+            CloudKeyStore(profile: id, folder: roster.folder(for: id)).delete()
+        }
         let deleted = roster.delete(id) { nextID in
             library.open(directory: roster.folder(for: nextID))
             home = HomeModel(profile: nextID)
             next = roster.profile(nextID)
+            keeper.open(folder: roster.folder(for: nextID))
+            cloud.open(profile: nextID, folder: roster.folder(for: nextID))
         }
         guard deleted else { return }
         forgetVideoState()
@@ -416,6 +512,29 @@ final class AppModel {
         pendingRoute = route
     }
 
+    /// A recap's story over the whole app; what covers the app gives way to it.
+    func showRecapStory(_ period: RecapPeriod) {
+        let covered = isNowPlayingPresented || isProfilePresented
+        isNowPlayingPresented = false
+        isProfilePresented = false
+        // A cover can't be presented while another is still leaving: wait for it to go.
+        Task {
+            if covered { try? await Task.sleep(for: .milliseconds(600)) }
+            recapStory = period
+        }
+    }
+
+    /// Recap itself (Siri, Shortcuts): its page on the Library tab, or the Mac's Listening Stats.
+    func showRecap() {
+        if Platform.isMac {
+            requestedMacSection = .stats
+        } else {
+            isProfilePresented = false
+            go(to: .library)
+            open(.recap(nil))
+        }
+    }
+
     /// Open Now Playing on one of its panels.
     func showNowPlaying(_ panel: NowPlayingView.Panel) {
         guard player.current != nil else { return }
@@ -462,10 +581,57 @@ final class AppModel {
         }
     }
 
+    /// A song or video another device sent, offered here with Play.
+    struct SentOffer: Identifiable {
+        let id = UUID()
+        let song: Song
+        let from: String
+    }
+
+    /// Something another device sent here (Koda Cloud's Send to Device), live or through the
+    /// inbox: `play_item` plays it now, an album, playlist or artist from its first song;
+    /// `open_item` opens its page, and a song or video is offered with Play, since it has no
+    /// page of its own.
+    func carryOutSent(_ action: String, item: CloudSendItem, from device: String) {
+        if let song = item.song {
+            if action == "play_item" {
+                player.play([song])
+            } else {
+                sentOffer = SentOffer(song: song, from: device)
+            }
+            return
+        }
+        let artwork = item.artworkURL.flatMap(URL.init(string:)).map { Artwork(url: $0) }
+        let route: Route? = switch item.kind {
+        case "album": .album(AlbumSummary(id: item.youtubeID, title: item.title, artistLine: item.artist, artwork: artwork))
+        case "playlist": .playlist(PlaylistSummary(id: item.youtubeID, title: item.title, subtitle: item.artist.isEmpty ? nil : item.artist, artwork: artwork))
+        case "artist": .artist(ArtistSummary(id: item.youtubeID, name: item.title, artwork: artwork))
+        default: nil
+        }
+        guard let route else { return }
+        guard action == "play_item" else { return open(route) }
+        Task {
+            let songs: [Song]? = switch item.kind {
+            case "album": try? await music.album(item.youtubeID).songs
+            case "playlist": try? await music.playlist(item.youtubeID).songs
+            case "artist": try? await music.artist(item.youtubeID).topSongs
+            default: nil
+            }
+            // Nothing to play from it: its page instead.
+            guard let songs, !songs.isEmpty else { return open(route) }
+            player.play(songs)
+        }
+    }
+
     /// The playlist checklist for the songs: tick or untick each playlist, Koda's and the account's.
     func addToPlaylist(_ songs: [Song]) {
         guard !songs.isEmpty else { return }
         playlistTarget = PlaylistTarget(songs: songs)
+    }
+
+    /// The share sheet for a song: its link on each service a friend might use.
+    func share(_ song: Song) {
+        shareTarget = ShareTarget(song: song)
     }
 
     /// A new playlist from the songs (on the Mac, the small sheet that asks for its name).
@@ -474,11 +640,16 @@ final class AppModel {
         playlistTarget = PlaylistTarget(songs: songs, onlyNew: true)
     }
 
-    /// Open a YouTube, YouTube Music or koda:// link: a song plays with its radio, anything else opens its page.
+    /// Open a YouTube, YouTube Music, Spotify or koda:// link: a song plays with its radio, anything else opens its page.
     @discardableResult
     func open(_ url: URL) -> Bool {
         // The share extension hands a link over inside one of Koda's own.
         let url = YouTubeLink.unwrapped(url)
+        // A Spotify link is found on YouTube Music first, by its link where it can be.
+        if SpotifyLink.handles(url) {
+            openSpotify(url)
+            return true
+        }
         guard let link = YouTubeLink(url) else { return false }
         // From YouTube itself, with Video Mode on, a video is one to watch and a channel a
         // channel; from YouTube Music, or with videos off, they are a song and an artist.
@@ -498,6 +669,12 @@ final class AppModel {
         }
         openLink(link)
         return true
+    }
+
+    /// The Spotify sheet for a link: a song plays and an album opens once found, a playlist
+    /// lists its songs to add.
+    func openSpotify(_ url: URL) {
+        spotifyTarget = SpotifyTarget(url: url)
     }
 
     /// The iPhone's video tabs, for a page that belongs there; the Mac has one sidebar for both.
@@ -551,7 +728,9 @@ final class AppModel {
     /// The app is leaving the screen: write what is only kept in memory.
     func saveState() {
         player.persistQueueNow()
+        player.checkpointListening()
         library.flush()
+        cloud.save()
         downloads.store.flush()
         if Platform.isMac { UserDefaults.standard.set(player.volume, forKey: "volume") }
     }
