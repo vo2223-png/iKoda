@@ -32,7 +32,24 @@ struct TVSearchView: View {
             .fullScreenCover(item: $playing) { TVPlayerScreen(request: $0) }
         }
         .searchable(text: $query, prompt: "Search videos")
+        // The tvOS keyboard has no Search key, so results follow the typing, once it pauses.
+        // A change of text cancels the wait, and with it the search that was about to start.
+        .task(id: query) {
+            guard trimmed.count >= 2 else { return clear() }
+            try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled else { return }
+            await search()
+        }
         .onSubmit(of: .search) { Task { await search() } }
+    }
+
+    private var trimmed: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private func clear() {
+        results = []
+        hits = []
+        submitted = nil
+        failure = nil
     }
 
     /// Above YouTube's results: what was said, in the videos whose transcripts were opened here.
@@ -60,17 +77,22 @@ struct TVSearchView: View {
     }
 
     private func search() async {
-        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
+        let text = trimmed
+        guard !text.isEmpty, text != submitted || results.isEmpty else { return }
         isSearching = true
         failure = nil
         submitted = text
         defer { isSearching = false }
         let folder = model.directory
-        hits = await Task.detached(priority: .userInitiated) { TranscriptIndex.search(text, in: folder) }.value
+        let found = await Task.detached(priority: .userInitiated) { TranscriptIndex.search(text, in: folder) }.value
+        guard text == trimmed else { return }
+        hits = found
         do {
-            results = try await model.music.searchVideos(text).videos.videos
+            let videos = try await model.music.searchVideos(text).videos.videos
+            guard text == trimmed else { return }
+            results = videos
         } catch {
+            guard text == trimmed else { return }
             results = []
             failure = error.localizedDescription
         }
