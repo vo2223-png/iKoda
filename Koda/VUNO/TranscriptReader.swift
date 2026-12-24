@@ -480,13 +480,7 @@ private struct SpokenText: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(paragraph: TranscriptParagraph, playback: VideoPlayback, spacing: CGFloat) {
-        // Speech has only start times: a word lasts until the next begins, never more than a
-        // second, so a pause after it doesn't drag its fill.
-        words = paragraph.words.indices.map { index in
-            let word = paragraph.words[index]
-            let next = index + 1 < paragraph.words.count ? paragraph.words[index + 1].start : paragraph.end
-            return LyricWord(text: word.text, start: word.start, end: min(max(next, word.start), word.start + 1))
-        }
+        words = paragraph.timedWords
         self.playback = playback
         self.spacing = spacing
     }

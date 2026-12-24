@@ -116,6 +116,7 @@ private struct TVPlayerView: UIViewControllerRepresentable {
         controller.player = player
         controller.customInfoViewControllers = TVPlayerInfo.panels(video: video, model: model, control: control)
         context.coordinator.attach(player, start: start)
+        context.coordinator.controller = controller
         return controller
     }
 
@@ -125,7 +126,11 @@ private struct TVPlayerView: UIViewControllerRepresentable {
         let keep = UIAction(title: isKeptOut ? "Not in History" : "Keep Out of History",
                             image: UIImage(systemName: isKeptOut ? "eye.slash.fill" : "eye"),
                             state: isKeptOut ? .on : .off) { [onToggleHistory] _ in onToggleHistory() }
-        controller.transportBarCustomMenuItems = [keep]
+        let coordinator = context.coordinator
+        let transcript = UIAction(title: "Transcript", image: UIImage(systemName: "text.quote")) { [weak coordinator, model, video, control] _ in
+            coordinator?.present(TVTranscriptSheet(video: video, control: control).environment(model))
+        }
+        controller.transportBarCustomMenuItems = [transcript, keep]
     }
 
     static func dismantleUIViewController(_ controller: AVPlayerViewController, coordinator: Coordinator) {
@@ -142,6 +147,7 @@ private struct TVPlayerView: UIViewControllerRepresentable {
         private var clock: Any?
         private var ended: Any?
         private var shownChapters: [VideoChapter] = []
+        weak var controller: AVPlayerViewController?
 
         init(control: TVPlayerControl, onProgress: @escaping (TimeInterval, TimeInterval) -> Void, onFinish: @escaping () -> Void) {
             self.control = control
@@ -191,6 +197,16 @@ private struct TVPlayerView: UIViewControllerRepresentable {
                 return AVTimedMetadataGroup(items: [title], timeRange: CMTimeRange(start: start, end: end))
             }
             item.navigationMarkerGroups = [AVNavigationMarkersGroup(title: nil, timedNavigationMarkers: groups)]
+        }
+
+        /// A sheet over the video, which plays on behind it; the remote's Back closes it.
+        func present(_ sheet: some View) {
+            guard let controller, controller.presentedViewController == nil else { return }
+            let host = UIHostingController(rootView: sheet)
+            host.view.backgroundColor = .clear
+            host.modalPresentationStyle = .overFullScreen
+            host.modalTransitionStyle = .crossDissolve
+            controller.present(host, animated: true)
         }
 
         func report() {

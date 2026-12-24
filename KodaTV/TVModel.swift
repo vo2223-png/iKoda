@@ -366,12 +366,31 @@ final class TVModel {
             transcripts[video.id] = transcript
             return transcript
         }
+        return try await fetchTranscript(of: video)
+    }
+
+    /// The transcript to read along with: YouTube's own, whose words are timed one by one, which a
+    /// kept copy isn't. The kept copy serves when YouTube can't be asked.
+    func liveTranscript(of video: Video) async throws -> Transcript? {
+        if let held = transcripts[video.id], held.isWordTimed { return held }
+        do {
+            return try await fetchTranscript(of: video)
+        } catch {
+            if let kept = try? await transcript(of: video) { return kept }
+            throw error
+        }
+    }
+
+    private func fetchTranscript(of video: Video) async throws -> Transcript? {
         let stream = try await stream(for: video.id)
         guard let track = CaptionTrack.preferred(in: stream.captionTracks, languages: Locale.preferredLanguages) else { return nil }
         let transcript = try await music.transcript(track)
         transcripts[video.id] = transcript
-        let indexed = IndexedTranscript(video: video, transcript: transcript)
-        Task.detached { TranscriptIndex.save(indexed, in: folder) }
+        // A video kept out of history leaves no transcript behind to be searched or synced.
+        if !isKeptOut(video) {
+            let indexed = IndexedTranscript(video: video, transcript: transcript), folder = directory
+            Task.detached { TranscriptIndex.save(indexed, in: folder) }
+        }
         return transcript
     }
 
