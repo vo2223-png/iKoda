@@ -458,8 +458,8 @@ final class AppModel {
     /// named) it is recorded, as before.
     func recordsInHistory(_ video: Video) -> Bool {
         guard settings.recordsOnlySubscribed, roster.active.isSignedIn, !roster.active.isExpired,
-              let subscribed = subscribedChannels, !subscribed.isEmpty, let channel = video.channel else { return true }
-        return library.watched.contains { $0.id == video.id } || subscribed.contains { $0.isSame(as: channel) }
+              let subscribed = subscribedChannels else { return true }
+        return HistoryRule.records(video, subscribed: subscribed, watched: library.watched)
     }
 
     /// The channels the account subscribes to, from YouTube's sidebar (A to Z); none signed out.

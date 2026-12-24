@@ -40,6 +40,7 @@ struct TVVideoPage: View {
             .padding(.horizontal, 60).padding(.vertical, 30)
         }
         .defaultFocus($primaryFocused, true)
+        .task { await model.loadSubscriptions() }
         .task {
             page = try? await model.music.watchPage(video.id)
             if let token = page?.commentsToken {
@@ -84,6 +85,14 @@ struct TVVideoPage: View {
                 }
                 .padding(.top, 12)
                 // A full-width focus section, so Up from any card below reaches these buttons.
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .focusSection()
+                // Its own row: the first one is full.
+                let keptOut = model.isKeptOut(video)
+                Button { model.setKeptOut(!keptOut, video) } label: {
+                    Label(keptOut ? "Not in History" : "Keep Out of History", systemImage: keptOut ? "eye.slash.fill" : "eye.slash")
+                        .lineLimit(1).fixedSize()
+                }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .focusSection()
             }

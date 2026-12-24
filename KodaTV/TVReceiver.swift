@@ -83,7 +83,7 @@ final class TVReceiver {
             let sealed = try await PairingChannel.receive(on: connection, limit: TVLink.largestMessage)
             do {
                 let command = try TVLink.open(sealed, keys: model.links)
-                model.play(command.video, from: command.start)
+                model.play(command.video, from: command.start, keptOut: command.keptOut)
                 try await PairingChannel.send(Data("ok".utf8), on: connection)
             } catch {
                 try? await PairingChannel.send(Data("no".utf8), on: connection)

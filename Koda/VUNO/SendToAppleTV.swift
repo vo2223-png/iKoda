@@ -145,9 +145,11 @@ extension AppModel {
     func playOnAppleTV(_ video: Video, on tv: PairedAppleTV) {
         let playing = videos.current?.id == video.id
         let start = playing ? videos.time : (videos.resumePosition?(video.id) ?? 0)
+        // The choice goes with it, or a video kept out here would be filed on the TV and come back.
+        let keptOut: Bool? = playing ? videos.keepsOutOfHistory : (recordsInHistory(video) ? nil : true)
         Task {
             do {
-                try await AppleTVSender.send(TVLink.Command(video: video, start: start), to: tv)
+                try await AppleTVSender.send(TVLink.Command(video: video, start: start, keptOut: keptOut), to: tv)
                 if playing { videos.pause() }
                 tvSends += 1
             } catch {

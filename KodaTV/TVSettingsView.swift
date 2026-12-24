@@ -47,6 +47,13 @@ struct TVSettingsView: View {
                     }
                 }
                 Section {
+                    Toggle("History: Subscribed Only", isOn: $model.recordsOnlySubscribed)
+                } header: {
+                    Text("Watch History")
+                } footer: {
+                    Text("With a YouTube account signed in, videos from channels you don't subscribe to stay out of your history. Keep Out of History, in the player and on a video's page, decides for one video.")
+                }
+                Section {
                     NavigationLink("Pair with iPhone") { TVPairView() }
                 } header: {
                     Text("Your Library")

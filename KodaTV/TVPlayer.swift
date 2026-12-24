@@ -42,7 +42,13 @@ struct TVPlayerScreen: View {
         ZStack {
             Color.black.ignoresSafeArea()
             if let stream {
-                TVPlayerView(stream: stream, video: current.video, start: current.start, chapters: chapters, model: model, control: control, onProgress: { position, duration in
+                TVPlayerView(stream: stream, video: current.video, start: current.start, chapters: chapters, model: model, control: control, isKeptOut: model.isKeptOut(current.video), onToggleHistory: {
+                    let keeps = !model.isKeptOut(current.video)
+                    model.setKeptOut(keeps, current.video)
+                    if keeps { handoff.end() }
+                }, onProgress: { position, duration in
+                    // Kept out: nothing is saved here, or offered to the other devices.
+                    guard !model.isKeptOut(current.video) else { return }
                     model.library.setProgress(position, of: duration, for: current.video.id)
                     model.touch()
                     handoff.offer(current.video.id, at: position)
@@ -59,8 +65,7 @@ struct TVPlayerScreen: View {
         .task(id: current.id) {
             do {
                 stream = try await model.stream(for: current.video.id)
-                model.library.recordWatch(current.video)
-                model.touch()
+                await model.startedWatching(current.video)
             } catch {
                 failure = error.localizedDescription
             }
@@ -92,6 +97,8 @@ private struct TVPlayerView: UIViewControllerRepresentable {
     let chapters: [VideoChapter]
     let model: TVModel
     let control: TVPlayerControl
+    let isKeptOut: Bool
+    let onToggleHistory: () -> Void
     let onProgress: (TimeInterval, TimeInterval) -> Void
     let onFinish: () -> Void
 
@@ -114,6 +121,11 @@ private struct TVPlayerView: UIViewControllerRepresentable {
 
     func updateUIViewController(_ controller: AVPlayerViewController, context: Context) {
         context.coordinator.show(chapters, videoDuration: video.duration)
+        // A switch on the player's own bar, beside its audio and subtitle buttons.
+        let keep = UIAction(title: isKeptOut ? "Not in History" : "Keep Out of History",
+                            image: UIImage(systemName: isKeptOut ? "eye.slash.fill" : "eye"),
+                            state: isKeptOut ? .on : .off) { [onToggleHistory] _ in onToggleHistory() }
+        controller.transportBarCustomMenuItems = [keep]
     }
 
     static func dismantleUIViewController(_ controller: AVPlayerViewController, coordinator: Coordinator) {

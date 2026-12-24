@@ -70,6 +70,16 @@ final class TVModel {
         didSet { defaults.set(skipsSponsors, forKey: "tv.skipsSponsors") }
     }
     private(set) var chosenModels: [AIProvider: String] = [:]
+    /// Videos from channels the profile's account doesn't subscribe to stay out of the history.
+    var recordsOnlySubscribed: Bool {
+        didSet { defaults.set(recordsOnlySubscribed, forKey: "tv.subscribedOnly") }
+    }
+    /// The listener's own say for a video, by id (true keeps it out), for as long as the app runs.
+    private(set) var historyChoices: [String: Bool] = [:]
+    /// The subscriptions of the profile they were read for.
+    private(set) var subscriptions: (profile: UUID, channels: [ChannelRef])?
+    /// Videos this run added to the history, so keeping one out afterwards takes it back.
+    @ObservationIgnored private var addedToHistory: Set<String> = []
     /// Whether this Apple TV keeps the active profile level with the listener's other devices through
     /// CloudKit (`TVSync.swift`).
     var syncsWithICloud: Bool {
@@ -120,6 +130,7 @@ final class TVModel {
         providerChoice = defaults.string(forKey: "tv.provider").flatMap(AIProvider.init(rawValue:))
         detail = defaults.string(forKey: "tv.detail").flatMap(DigestDetail.init(rawValue:)) ?? .standard
         skipsSponsors = defaults.object(forKey: "tv.skipsSponsors") as? Bool ?? true
+        recordsOnlySubscribed = defaults.object(forKey: "tv.subscribedOnly") as? Bool ?? true
         for provider in AIProvider.allCases where provider.isCloud {
             if let name = defaults.string(forKey: "tv.model." + provider.rawValue) { chosenModels[provider] = name }
         }
@@ -280,7 +291,8 @@ final class TVModel {
     // MARK: Starting a video from outside
 
     /// Starts a video an iPhone sent, or a Top Shelf card named, from where it says.
-    func play(_ video: Video, from start: TimeInterval) {
+    func play(_ video: Video, from start: TimeInterval, keptOut: Bool? = nil) {
+        if let keptOut { setKeptOut(keptOut, video) }
         playRequest = TVPlayRequest(video: video, start: start)
     }
 
@@ -298,6 +310,47 @@ final class TVModel {
         }
         TopShelfFeed(items: Array(items.prefix(12))).write()
         TVTopShelfContentProvider.topShelfContentDidChange()
+    }
+
+    // MARK: Watch history
+
+    /// Whether playing `video` leaves no trace in the history.
+    func isKeptOut(_ video: Video) -> Bool {
+        if let choice = historyChoices[video.id] { return choice }
+        guard recordsOnlySubscribed, let subscriptions, subscriptions.profile == roster.activeID else { return false }
+        return !HistoryRule.records(video, subscribed: subscriptions.channels, watched: library.watched)
+    }
+
+    /// Keeping a video out takes back an entry this run made for it; one that was there before stays.
+    func setKeptOut(_ keeps: Bool, _ video: Video) {
+        historyChoices[video.id] = keeps
+        if keeps {
+            if addedToHistory.remove(video.id) != nil { library.forgetWatch(video.id) }
+        } else {
+            addToHistory(video)
+        }
+        touch()
+    }
+
+    /// Files a video that started playing, unless it is kept out.
+    func startedWatching(_ video: Video) async {
+        await loadSubscriptions()
+        guard !isKeptOut(video) else { return }
+        addToHistory(video)
+        touch()
+    }
+
+    private func addToHistory(_ video: Video) {
+        if !library.watched.contains(where: { $0.id == video.id }) { addedToHistory.insert(video.id) }
+        library.recordWatch(video)
+    }
+
+    /// The signed-in profile's channels, once per profile; signed out or unread, everything is recorded.
+    func loadSubscriptions() async {
+        let profile = roster.active
+        guard recordsOnlySubscribed, profile.isSignedIn, !profile.isExpired, subscriptions?.profile != profile.id,
+              let channels = try? await music.subscribedChannels(), roster.activeID == profile.id else { return }
+        subscriptions = (profile.id, channels)
     }
 
     // MARK: Transcripts

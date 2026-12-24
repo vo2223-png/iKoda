@@ -10,10 +10,14 @@ nonisolated public enum TVLink {
         /// Where to start, in seconds; zero is the beginning.
         public var start: TimeInterval
         public var sent: Date
+        /// Whether the phone keeps this video out of the watch history (true), or records it
+        /// (false); nil leaves it to the Apple TV's own rule.
+        public var keptOut: Bool?
 
-        public init(video: Video, start: TimeInterval = 0, sent: Date = Date()) {
+        public init(video: Video, start: TimeInterval = 0, keptOut: Bool? = nil, sent: Date = Date()) {
             self.video = video
             self.start = start
+            self.keptOut = keptOut
             self.sent = sent
         }
     }
