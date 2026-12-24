@@ -103,6 +103,8 @@ final class AppModel {
     var tvError: String?
     /// Counts videos started on an Apple TV, for a haptic.
     var tvSends = 0
+    /// The Apple TV whose remote is open.
+    var remoteTV: PairedAppleTV?
     /// An update to the paired Apple TVs is on its way.
     var tvUpdating = false
     /// A Spotify link being found on YouTube Music (`SpotifyImportSheet`).

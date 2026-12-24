@@ -25,8 +25,14 @@ nonisolated public struct TopShelfFeed: Codable, Sendable, Equatable {
     }
 
     public var items: [Item]
+    /// The favorite channels' latest uploads, shown above the unfinished videos. Optional, so a feed
+    /// written before there was such a thing still reads.
+    public var fresh: [Item]?
 
-    public init(items: [Item]) { self.items = items }
+    public init(items: [Item], fresh: [Item]? = nil) {
+        self.items = items
+        self.fresh = fresh
+    }
 
     /// The app group both the Apple TV app and its Top Shelf extension belong to.
     public static let group = "group.com.vullnetosmani.koda"

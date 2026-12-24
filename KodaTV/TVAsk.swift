@@ -5,11 +5,15 @@ import SwiftUI
 /// Siri Remote, dictated: the microphone on the tvOS keyboard fills the field. The answer comes from the
 /// video's own transcript, written by the paired AI provider, with the moments it rests on to play from.
 ///
+/// Given `recapUpTo`, it asks by itself what was said before that point, for picking a long video
+/// back up, and offers to carry on from there.
+///
 /// In the player's Info panel it is given the player's control: it then asks about the moment the video is
 /// paused at, from the transcript just before it, and a moment in the answer plays from there.
 struct TVAskView: View {
     let video: Video
     var control: TVPlayerControl?
+    var recapUpTo: TimeInterval?
     @Environment(TVModel.self) private var model
     @State private var question = ""
     @State private var exchanges: [Exchange] = []
@@ -18,6 +22,8 @@ struct TVAskView: View {
     private struct Exchange: Identifiable {
         let id = UUID()
         var question: String
+        /// The transcript is read only up to here.
+        var until: TimeInterval?
         var answer = VideoAnswer()
         var reading: (done: Int, total: Int)?
         var failure: String?
@@ -28,6 +34,15 @@ struct TVAskView: View {
 
     var body: some View {
         List {
+            if let recapUpTo {
+                Section {
+                    Button("Resume \(clock(recapUpTo))", systemImage: "play.fill") { play(recapUpTo) }
+                    Button("Replay the Last 2 Minutes", systemImage: "gobackward") { play(max(0, recapUpTo - 120)) }
+                } footer: {
+                    Text("You stopped at \(clock(recapUpTo)). The recap is written by your AI provider from the transcript up to there.")
+                        .foregroundStyle(.secondary)
+                }
+            }
             Section {
                 if canAsk {
                     TextField(control == nil ? "Ask about this video" : "Ask about this moment", text: $question)
@@ -48,7 +63,7 @@ struct TVAskView: View {
                     if let failure = exchange.failure { Text(failure).foregroundStyle(.secondary) }
                     ForEach(exchange.answer.moments) { moment in
                         Button {
-                            if let control { control.seek(to: moment.start) } else { model.playRequest = TVPlayRequest(video: video, start: moment.start) }
+                            if let control { control.seek(to: moment.start) } else { play(moment.start) }
                         } label: {
                             HStack(alignment: .top, spacing: 30) {
                                 Text(clock(moment.start)).monospacedDigit().foregroundStyle(.secondary).frame(width: 100, alignment: .leading)
@@ -61,8 +76,17 @@ struct TVAskView: View {
                 }
             }
         }
-        .navigationTitle("Ask")
+        .navigationTitle(recapUpTo == nil ? "Ask" : "What Did I Miss?")
+        .task {
+            guard let recapUpTo, canAsk, exchanges.isEmpty else { return }
+            ask("What was said so far? Recap it in order in a few sentences, ending with what was being talked about last.",
+                shownAs: "So far", until: recapUpTo)
+        }
         .onDisappear { asking?.cancel() }
+    }
+
+    private func play(_ start: TimeInterval) {
+        model.playRequest = TVPlayRequest(video: video, start: start)
     }
 
     private func working(_ exchange: Exchange) -> String {
@@ -75,10 +99,14 @@ struct TVAskView: View {
         // One question at a time: the next waits for the answer being written.
         guard !text.isEmpty, !exchanges.contains(where: \.isWorking) else { return }
         question = ""
+        ask(text, shownAs: text)
+    }
+
+    private func ask(_ text: String, shownAs title: String, until: TimeInterval? = nil) {
         // Asked from the player: the video stops, and the answer comes from the lines around it.
         let around = control?.time
         control?.pause()
-        exchanges.insert(Exchange(question: text), at: 0)
+        exchanges.insert(Exchange(question: title, until: until), at: 0)
         let id = exchanges[0].id
         asking = Task {
             func update(_ change: (inout Exchange) -> Void) {
@@ -92,6 +120,7 @@ struct TVAskView: View {
                     return
                 }
                 var reading = transcript
+                if let until { reading.paragraphs.removeAll { $0.start > until } }
                 if let around {
                     let near = transcript.clipped(around: around)
                     if !near.paragraphs.isEmpty { reading = near }

@@ -4,7 +4,7 @@ import SwiftUI
 /// A screen opened from a video's page. It covers the page rather than being pushed on it: Back would
 /// close the page with everything pushed there, and it can't be caught inside a cover.
 enum TVPageScreen: Hashable, Identifiable {
-    case transcript(Video), ask(Video), save(Video), channel(ChannelRef, id: String), playlist(VideoPlaylistSummary)
+    case transcript(Video), ask(Video), recap(Video, upTo: TimeInterval), save(Video), channel(ChannelRef, id: String), playlist(VideoPlaylistSummary)
 
     var id: Self { self }
 }
@@ -17,6 +17,7 @@ struct TVPageScreenView: View {
             switch screen {
             case .transcript(let video): TVTranscriptView(video: video)
             case .ask(let video): TVAskView(video: video)
+            case .recap(let video, let upTo): TVAskView(video: video, recapUpTo: upTo)
             case .save(let video): TVSaveView(video: video)
             case .channel(let channel, let id): TVChannelPage(channel: channel, id: id)
             case .playlist(let playlist): TVPlaylistPage(playlist: playlist, isOwn: false)
@@ -121,6 +122,12 @@ struct TVVideoPage: View {
                 // Its own row: the first one is full.
                 let keptOut = model.isKeptOut(video)
                 HStack(spacing: 20) {
+                    // Worth offering once there is enough behind to have forgotten.
+                    if let resume = model.resumePoint(of: video), resume >= 300, model.activeProvider != nil {
+                        Button { model.pageScreen = .recap(video, upTo: resume) } label: {
+                            Label("What Did I Miss?", systemImage: "arrow.counterclockwise.circle").lineLimit(1).fixedSize()
+                        }
+                    }
                     Button { model.setKeptOut(!keptOut, video) } label: {
                         Label(keptOut ? "Not in History" : "Keep Out of History", systemImage: keptOut ? "eye.slash.fill" : "eye.slash")
                             .lineLimit(1).fixedSize()

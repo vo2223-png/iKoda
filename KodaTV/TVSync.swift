@@ -42,7 +42,8 @@ extension TVModel {
     }
 
     func syncOnce() async {
-        guard syncsWithICloud, !isSyncing else { return }
+        // A guest's profile has nothing of the listener's, and must not be merged with what is.
+        guard syncsWithICloud, !isSyncing, !isGuest else { return }
         isSyncing = true
         defer { isSyncing = false }
         let mirror = CloudKitMirror()

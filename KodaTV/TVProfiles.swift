@@ -32,12 +32,15 @@ struct TVProfileAvatar: View {
 /// let its YouTube account go from this Apple TV, or to take the profile off.
 struct TVProfilesView: View {
     @Environment(TVModel.self) private var model
+    @State private var asking: TVPinRequest?
 
     var body: some View {
         List {
             Section {
-                ForEach(model.roster.profiles) { profile in
-                    Button { model.switchProfile(to: profile.id) } label: {
+                ForEach(model.listedProfiles) { profile in
+                    Button {
+                        unlocked(profile, ifDifferent: true) { model.switchProfile(to: profile.id) }
+                    } label: {
                         HStack(spacing: 28) {
                             TVProfileAvatar(profile: profile)
                             VStack(alignment: .leading, spacing: 4) {
@@ -45,19 +48,66 @@ struct TVProfilesView: View {
                                 Text(detail(profile)).font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer()
+                            if model.locks.isLocked(profile.id) { Image(systemName: "lock.fill").foregroundStyle(.secondary) }
                             if profile.id == model.roster.activeID { Image(systemName: "checkmark") }
                         }
                     }
                     .contextMenu {
-                        if profile.isSignedIn { Button("Remove YouTube Sign-In", role: .destructive) { model.signOut(profile.id) } }
-                        if model.roster.profiles.count > 1 { Button("Remove Profile", role: .destructive) { model.remove(profile.id) } }
+                        if model.locks.isLocked(profile.id) {
+                            Button("Remove PIN", systemImage: "lock.open") { asking = TVPinRequest(profile: profile, purpose: .remove) }
+                        } else {
+                            Button("Set PIN", systemImage: "lock") { asking = TVPinRequest(profile: profile, purpose: .set) }
+                        }
+                        if profile.isSignedIn {
+                            Button("Remove YouTube Sign-In", role: .destructive) { unlocked(profile) { model.signOut(profile.id) } }
+                        }
+                        if model.listedProfiles.count > 1 {
+                            Button("Remove Profile", role: .destructive) { unlocked(profile) { model.remove(profile.id) } }
+                        }
                     }
                 }
             } footer: {
-                Text("Profiles come from your iPhone: pair again to bring more. Hold Select on a profile to remove its YouTube sign-in or the profile itself. Removing a sign-in here doesn't sign the account out on your iPhone.")
+                Text("Profiles come from your iPhone: pair again to bring more. Hold Select on a profile to give it a PIN, or to remove its YouTube sign-in or the profile itself. The one in use has its own PIN button below. A PIN is asked when Koda opens and when the profile is chosen. Removing a sign-in here doesn't sign the account out on your iPhone.")
+            }
+            if !model.isGuest {
+                let active = model.activeProfile
+                Section {
+                    if model.locks.isLocked(active.id) {
+                        Button("Remove PIN", systemImage: "lock.open") { asking = TVPinRequest(profile: active, purpose: .remove) }
+                    } else {
+                        Button("Set a PIN for \(active.displayName)", systemImage: "lock") { asking = TVPinRequest(profile: active, purpose: .set) }
+                    }
+                }
+            }
+            Section {
+                Button { model.becomeGuest() } label: {
+                    HStack(spacing: 28) {
+                        Image(systemName: "person.fill.questionmark").font(.title2).frame(width: 84, height: 84)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Guest")
+                            Text("No account, and nothing kept in any history").font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        if model.isGuest { Image(systemName: "checkmark") }
+                    }
+                }
             }
         }
         .navigationTitle("Profiles")
+        .fullScreenCover(item: $asking) { request in
+            TVPinPad(request: request) { asking = nil }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(TVPageBackground())
+        }
+    }
+
+    /// Does `action` at once for a profile with no PIN, or once its PIN is given.
+    private func unlocked(_ profile: KodaProfile, ifDifferent: Bool = false, _ action: @escaping () -> Void) {
+        if model.locks.isLocked(profile.id), !(ifDifferent && profile.id == model.roster.activeID) {
+            asking = TVPinRequest(profile: profile, then: action)
+        } else {
+            action()
+        }
     }
 
     private func detail(_ profile: KodaProfile) -> String {

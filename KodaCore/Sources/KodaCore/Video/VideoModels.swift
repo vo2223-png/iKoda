@@ -31,6 +31,14 @@ public struct Video: Identifiable, Hashable, Codable, Sendable {
     public var thumbnailURL: URL { URL(string: "https://i.ytimg.com/vi/\(id)/hq720.jpg")! }
     public var fallbackThumbnailURL: URL { URL(string: "https://i.ytimg.com/vi/\(id)/mqdefault.jpg")! }
 
+    /// One from each list in turn until all are used, each video once.
+    public static func dealt(_ lists: [[Video]]) -> [Video] {
+        var seen: Set<String> = []
+        return (0..<(lists.map(\.count).max() ?? 0)).flatMap { row in
+            lists.compactMap { row < $0.count && seen.insert($0[row].id).inserted ? $0[row] : nil }
+        }
+    }
+
     /// "Channel · 1.2M views · 3 days ago", leaving out what isn't known.
     public var byline: String {
         [channel?.name, views, published].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: " · ")

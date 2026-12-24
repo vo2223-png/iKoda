@@ -1,8 +1,9 @@
 import KodaCore
 import SwiftUI
 
-/// Home: what was left unfinished here, videos like the last one watched, then a few subjects.
-/// Signed out, YouTube sends no Home of its own, so it is built from searches, as on the iPhone.
+/// Home: what was left unfinished here, what the favorite channels posted, Watch Later and the pinned
+/// smart lists, then videos like the last one watched and a few subjects. Signed out, YouTube sends no
+/// Home of its own, so that part is built from searches, as on the iPhone.
 struct TVHomeView: View {
     private struct Shelf: Identifiable {
         let title: String
@@ -21,6 +22,7 @@ struct TVHomeView: View {
     @State private var shelves: [Shelf] = []
     @State private var failure: String?
     @State private var isLoading = true
+    @State private var watchLater: [Video] = []
 
     private var unfinished: [Video] {
         model.library.watched.filter { model.resumePoint(of: $0) != nil }.prefix(12).map { $0 }
@@ -31,6 +33,14 @@ struct TVHomeView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 20) {
                     if !unfinished.isEmpty { TVShelfRow(title: "Continue Watching", videos: unfinished) }
+                    let fresh = model.library.offerable(model.newFromFavorites)
+                    if !fresh.isEmpty { TVShelfRow(title: "New from Your Favorites", videos: fresh) }
+                    let later = watchLater.filter { !model.library.isSetAside($0.id) }
+                    if !later.isEmpty { TVShelfRow(title: "Watch Later", videos: later) }
+                    ForEach(model.library.smartLists.filter { $0.pinned == true }) { list in
+                        let videos = model.readVideos.matches(list, library: model.library, digests: model.digests)
+                        if !videos.isEmpty { TVShelfRow(title: list.name, videos: Array(videos.prefix(12))) }
+                    }
                     ForEach(shelves) { shelf in
                         // Filtered as it is shown, so Not Interested takes a video away at once.
                         let offered = model.library.offerable(shelf.videos)
@@ -41,7 +51,24 @@ struct TVHomeView: View {
                 .padding(.horizontal, 60)
             }
         }
-        .task(id: model.roster.activeID) { await load() }
+        .task(id: model.roster.activeID) {
+            watchLater = []
+            await load()
+        }
+        .task(id: Personal(profile: model.roster.activeID, favorites: model.library.favoriteChannels)) {
+            await model.loadNewFromFavorites()
+        }
+        .task(id: Personal(profile: model.roster.activeID, favorites: [], edits: model.accountChanges.edits)) {
+            if model.library.smartLists.contains(where: { $0.pinned == true }) { await model.reloadReadVideos() }
+            watchLater = model.hasAccount ? await model.loadWatchLater() ?? [] : []
+        }
+    }
+
+    /// What the personal rows are read again for.
+    private struct Personal: Hashable {
+        let profile: UUID
+        let favorites: [String]
+        var edits = 0
     }
 
     private func load() async {

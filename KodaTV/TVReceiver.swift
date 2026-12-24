@@ -23,16 +23,19 @@ final class TVReceiver {
         }
     }
 
-    /// One listener for "play this video", one for an update of the profiles.
+    /// One listener for "play this video", one for an update of the profiles, one for the remote.
     private func start() {
         guard listeners.isEmpty else { return }
-        for type in [TVLink.serviceType, TVLink.updateServiceType] {
+        for type in [TVLink.serviceType, TVLink.updateServiceType, TVLink.remoteServiceType] {
             guard let listener = try? NWListener(using: .tcp) else { continue }
-            let isUpdate = type == TVLink.updateServiceType
             listener.service = NWListener.Service(name: UIDevice.current.name, type: type)
             listener.newConnectionHandler = { [weak self] connection in
                 Task { @MainActor in
-                    if isUpdate { await self?.handleUpdate(connection) } else { await self?.handle(connection) }
+                    switch type {
+                    case TVLink.updateServiceType: await self?.handleUpdate(connection)
+                    case TVLink.remoteServiceType: await self?.handleRemote(connection)
+                    default: await self?.handle(connection)
+                    }
                 }
             }
             listener.stateUpdateHandler = { [weak self] state in
@@ -71,6 +74,18 @@ final class TVReceiver {
             let news = request.since.map { model.changedAt > $0 } ?? true ? await model.returned(since: request.since) : []
             let reply = news.isEmpty ? Data() : (try? TVLink.sealReturn(news, key: request.key)) ?? Data()
             try? await PairingChannel.send(reply, on: connection)
+        } catch {}
+    }
+
+    private func handleRemote(_ connection: NWConnection) async {
+        let patience = Task { try await Task.sleep(for: .seconds(10)); connection.cancel() }
+        defer { patience.cancel(); connection.cancel() }
+        do {
+            try await PairingChannel.connect(connection)
+            let sealed = try await PairingChannel.receive(on: connection, limit: TVLink.largestMessage)
+            let (action, key) = try TVLink.openRemote(sealed, keys: model.links)
+            let status = model.obey(action)
+            try await PairingChannel.send(TVLink.sealStatus(status, key: key), on: connection)
         } catch {}
     }
 

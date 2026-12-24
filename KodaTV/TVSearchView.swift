@@ -42,6 +42,11 @@ struct TVSearchView: View {
         }
         // Not in a navigation stack: the field drops letters inside one.
         .searchable(text: $query, prompt: "Videos, channels and playlists")
+        .onChange(of: model.typedSearch, initial: true) {
+            guard let typed = model.typedSearch else { return }
+            query = typed
+            model.typedSearch = nil
+        }
         // The tvOS keyboard has no Search key, so results follow the typing, once it pauses.
         // A change of text cancels the wait, and with it the search that was about to start.
         .task(id: request) {

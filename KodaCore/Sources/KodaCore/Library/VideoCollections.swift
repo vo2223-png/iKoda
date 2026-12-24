@@ -63,6 +63,8 @@ public struct SmartList: Identifiable, Hashable, Codable, Sendable {
     public var unwatchedOnly: Bool
     /// Only videos whose captions are read and that have no summary yet.
     public var withoutSummary: Bool
+    /// Shown on the Apple TV's Home. Optional, so lists saved before there was such a thing still read.
+    public var pinned: Bool?
     public var modified: Date
 
     public init(id: UUID = UUID(), name: String, topics: [String] = [], minMinutes: Int? = nil, maxMinutes: Int? = nil,

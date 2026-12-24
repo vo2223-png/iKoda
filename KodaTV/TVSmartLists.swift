@@ -54,6 +54,11 @@ struct TVSmartListPage: View {
                 let videos = model.readVideos.matches(list, library: model.library, digests: model.digests)
                 HStack(spacing: 24) {
                     NavigationLink { TVSmartListEditor(list: list) } label: { Label("Edit", systemImage: "pencil") }
+                    Button(list.pinned == true ? "Unpin from Home" : "Pin to Home", systemImage: list.pinned == true ? "pin.slash" : "pin") {
+                        var changed = list
+                        changed.pinned = list.pinned != true
+                        model.library.save(smartList: changed)
+                    }
                     Button("Delete", systemImage: "trash") { deletes = true }
                     Text(list.criteria).font(.callout).foregroundStyle(.secondary)
                     Spacer()

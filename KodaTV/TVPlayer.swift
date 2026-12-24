@@ -63,8 +63,15 @@ struct TVPlayerScreen: View {
                 ProgressView()
             }
         }
-        .onDisappear { handoff.end() }
+        .onDisappear {
+            handoff.end()
+            if model.nowPlaying?.control === control { model.nowPlaying = nil }
+        }
+        .onChange(of: model.skipsToNext) {
+            if let next = model.takeQueued() { play(next, then: current.queue) }
+        }
         .task(id: current.id) {
+            model.nowPlaying = (current.video, control)
             do {
                 stream = try await model.stream(for: current.video.id)
                 await model.startedWatching(current.video)
@@ -88,9 +95,14 @@ struct TVPlayerScreen: View {
         }
     }
 
-    /// The video ended: the next one in the queue starts at once. With none, what YouTube would play is
+    /// The video ended: what an iPhone lined up starts at once, then the next of the playlist. With
+    /// neither, what YouTube would play is
     /// returned, to be offered first, if Autoplay is on; otherwise the player stays.
     private func finished() -> Video? {
+        if let next = model.takeQueued() {
+            play(next, then: current.queue)
+            return nil
+        }
         if let next = current.queue.first {
             play(next, then: Array(current.queue.dropFirst()))
             return nil

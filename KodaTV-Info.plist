@@ -9,6 +9,7 @@
 		<string>_kodapair._tcp</string>
 		<string>_kodasend._tcp</string>
 		<string>_kodasync._tcp</string>
+		<string>_kodaremote._tcp</string>
 	</array>
 	<key>CFBundleURLTypes</key>
 	<array>

@@ -59,7 +59,7 @@ enum AppleTVSender {
     }
 
     /// Looks for the Apple TV's listener for a few seconds.
-    private static func find(_ name: String, type: String = TVLink.serviceType) async throws -> NWEndpoint {
+    static func find(_ name: String, type: String = TVLink.serviceType) async throws -> NWEndpoint {
         let browser = NWBrowser(for: .bonjour(type: type, domain: nil), using: .tcp)
         let found = AsyncStream<NWEndpoint> { continuation in
             browser.browseResultsChangedHandler = { results, _ in
@@ -172,6 +172,17 @@ struct PlayOnAppleTVMenu: View {
         let tvs = app.pairedAppleTVs
         switch style {
         case .menuItem:
+            if tvs.count == 1, let tv = tvs.first {
+                Button("Add to TV Queue", systemImage: "text.append") { app.queueOnAppleTV(video, on: tv) }
+                Button("Apple TV Remote", systemImage: "av.remote") { app.remoteTV = tv }
+            } else if tvs.count > 1 {
+                Menu("Add to TV Queue", systemImage: "text.append") {
+                    ForEach(tvs) { tv in Button(tv.name) { app.queueOnAppleTV(video, on: tv) } }
+                }
+                Menu("Apple TV Remote", systemImage: "av.remote") {
+                    ForEach(tvs) { tv in Button(tv.name) { app.remoteTV = tv } }
+                }
+            }
             if tvs.count > 1 {
                 Menu("Play on Apple TV", systemImage: "appletv") {
                     ForEach(tvs) { tv in Button(tv.name) { app.playOnAppleTV(video, on: tv) } }

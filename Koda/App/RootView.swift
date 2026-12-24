@@ -258,6 +258,9 @@ struct RootView: View {
             Text(model.tvError ?? "")
         }
         .sensoryFeedback(.success, trigger: model.tvSends)
+        #if os(iOS)
+        .sheet(item: Bindable(model).remoteTV) { AppleTVRemoteView(tv: $0) }
+        #endif
         // A command to another device (or something sent to one) that didn't get there; the
         // remote player's sheet shows it itself while it is up.
         .modifier(CommandFailureAlert(isEnabled: remoteSheet == nil && !showsNowPlaying && !model.isProfilePresented))

@@ -37,6 +37,11 @@ final class TVModel {
     private(set) var models: [AIProvider: [String]] = [:]
     private(set) var modelFailure: String?
     private(set) var loadingModels = false
+    /// The profiles' PINs, and whether the app is waiting for the active one's.
+    private(set) var locks = SecretStore.read(TVModel.locksAccount).flatMap { try? JSONDecoder().decode(ProfileLocks.self, from: $0) } ?? ProfileLocks()
+    private(set) var isLocked = false
+    /// The profile for whoever is visiting: it keeps no history. Nil until it is first chosen.
+    private(set) var guestID: UUID? = UserDefaults.standard.string(forKey: "tv.guest").flatMap(UUID.init)
     /// The video on the whole screen, if any. Selecting a card plays it from where it was left.
     var playRequest: TVPlayRequest?
     /// The video whose page (summary, main points, transcript) is open, if any.
@@ -46,6 +51,16 @@ final class TVModel {
 
     /// A channel or playlist opened from Search. Over the tabs, as anything pushed there lies under the keyboard.
     var searchScreen: TVPageScreen?
+
+    /// What an iPhone lined up to play after what is on (`TVRemoteControl.swift`).
+    var queue: [Video] = []
+    /// What is on screen, for an iPhone asking; counted up when it asks for the next one.
+    var nowPlaying: (video: Video, control: TVPlayerControl)?
+    var skipsToNext = 0
+    var tab = TVTab.home
+    var tabsRevision = 0
+    /// Words typed on the iPhone for Search, taken by the Search screen.
+    var typedSearch: String?
 
     /// What is on top, which is where the player has to open from.
     enum Layer { case tabs, search, page, pageScreen }
@@ -98,6 +113,8 @@ final class TVModel {
     }
     /// What the smart lists are asked of.
     let readVideos = ReadVideos()
+    /// The latest uploads of the favorite channels, for Home and the Top Shelf.
+    private(set) var newFromFavorites: [Video] = []
     private(set) var chosenModels: [AIProvider: String] = [:]
     /// Videos from channels the profile's account doesn't subscribe to stay out of the history.
     var recordsOnlySubscribed: Bool {
@@ -172,6 +189,7 @@ final class TVModel {
         refreshProviders()
         Task { digests = await Task.detached { VideoDigestStore.load(in: first) }.value }
         let active = roster.active
+        isLocked = locks.isLocked(active.id)
         Task { await activateSession(for: active) }
         if syncsWithICloud { startSync() }
         let verdicts = music.accounts.verdicts
@@ -190,6 +208,64 @@ final class TVModel {
 
     var profileFolder: URL { roster.folder(for: roster.activeID) }
 
+    // MARK: Locks and the guest
+
+    private static let locksAccount = "tv-profile-locks"
+
+    var isGuest: Bool { roster.activeID == guestID }
+
+    /// The listener's own profiles; the guest's is offered on its own.
+    var listedProfiles: [KodaProfile] { roster.profiles.filter { $0.id != guestID } }
+
+    private func keepLocks() {
+        if let data = try? JSONEncoder().encode(locks) { SecretStore.write(data, account: Self.locksAccount) }
+    }
+
+    func setLock(_ pin: String, for id: UUID) {
+        locks.set(pin, for: id)
+        keepLocks()
+    }
+
+    func removeLock(_ id: UUID) {
+        locks.remove(id)
+        keepLocks()
+    }
+
+    /// Locks the app again when it is left, if the profile in use has a PIN.
+    func lockIfNeeded() {
+        guard locks.isLocked(roster.activeID) else { return }
+        isLocked = true
+        playRequest = nil
+        pageVideo = nil
+        searchScreen = nil
+        // The home screen shows the Top Shelf to anyone, so a locked profile's videos don't stay there.
+        TopShelfFeed(items: []).write()
+        TVTopShelfContentProvider.topShelfContentDidChange()
+    }
+
+    /// Past the lock screen, into the profile whose PIN was given or that has none.
+    func unlock(into id: UUID) {
+        switchProfile(to: id)
+        isLocked = false
+    }
+
+    func unlockAsGuest() {
+        becomeGuest()
+        isLocked = false
+    }
+
+    /// Switches to the guest's profile, emptied of the last visit.
+    func becomeGuest() {
+        guard !isGuest else { return }
+        if let guestID, roster.profile(guestID) != nil {
+            try? FileManager.default.removeItem(at: roster.folder(for: guestID))
+        } else {
+            guestID = roster.addDeviceProfile(named: "Guest").id
+            defaults.set(guestID?.uuidString, forKey: "tv.guest")
+        }
+        if let guestID { switchProfile(to: guestID) }
+    }
+
     /// Make another profile the active one: its library, summaries and account replace this one's.
     func switchProfile(to id: UUID) {
         guard id != roster.activeID, let profile = roster.profile(id) else { return }
@@ -198,6 +274,7 @@ final class TVModel {
         digests = VideoDigestStore.load(in: roster.folder(for: id))
         roster.setActive(id)
         accountChanges = TVAccountChanges()
+        newFromFavorites = []
         streams = [:]
         if syncsWithICloud { Task { await syncOnce() } }
         Task {
@@ -218,6 +295,7 @@ final class TVModel {
     /// Take a profile off this Apple TV with what it holds. The last one stays.
     func remove(_ id: UUID) {
         guard roster.delete(id, switchTo: { switchProfile(to: $0) }) else { return }
+        removeLock(id)
         keychain.delete(id)
         Task { await music.accounts.forget(id) }
     }
@@ -267,6 +345,26 @@ final class TVModel {
         return stream
     }
 
+    // MARK: Favorites
+
+    /// Reads the favorite channels' latest uploads. YouTube dates them only in words, so they are dealt
+    /// out in turn, each channel's newest first, rather than sorted.
+    func loadNewFromFavorites() async {
+        let profile = roster.activeID
+        let channels = Array(library.favoriteChannels.prefix(8))
+        let music = music
+        let uploads = await withTaskGroup(of: (Int, [Video]).self) { group in
+            for (index, id) in channels.enumerated() {
+                group.addTask { (index, Array(((try? await music.channel(id).videos.videos) ?? []).prefix(4))) }
+            }
+            var found = [[Video]](repeating: [], count: channels.count)
+            for await (index, videos) in group { found[index] = videos }
+            return found
+        }
+        guard !Task.isCancelled, roster.activeID == profile else { return }
+        newFromFavorites = Video.dealt(uploads)
+    }
+
     // MARK: Paired iPhone
 
     /// What an iPhone handed over: each profile it sent is added here, or brought up to date where this
@@ -277,7 +375,11 @@ final class TVModel {
     func receive(_ bundle: PairingBundle) -> Bool {
         guard bundle.format == 2, !bundle.profiles.isEmpty else { return false }
         // An untouched first profile is replaced by what the iPhone sent, rather than left beside it.
-        let untouched = roster.profiles.count == 1 && !roster.active.isSignedIn && library.watched.isEmpty
+        // A pairing, done in person, is also how a forgotten PIN is cleared; the updates that follow carry no link.
+        if bundle.link != nil {
+            for paired in bundle.profiles { removeLock(paired.profile.id) }
+        }
+        let untouched = roster.profiles.count == 1 && !isGuest && !roster.active.isSignedIn && library.watched.isEmpty
             && library.savedMoments.isEmpty && library.videoProgress.isEmpty && digests.isEmpty
         let replaced = untouched ? roster.active.id : nil
         var restart: KodaProfile?
@@ -347,11 +449,18 @@ final class TVModel {
 
     /// Leaves the unfinished videos where the Top Shelf extension can show them on the home screen.
     func publishTopShelf() {
+        // A guest's home screen keeps what was there, unless a lock emptied it.
+        guard !isGuest else { return }
         let items = library.watched.compactMap { video -> TopShelfFeed.Item? in
             guard let start = resumePoint(of: video), let fraction = fraction(of: video) else { return nil }
             return TopShelfFeed.Item(id: video.id, title: video.title, channel: video.channel?.name, image: video.thumbnailURL, start: start, fraction: fraction)
         }
-        TopShelfFeed(items: Array(items.prefix(12))).write()
+        let fresh = library.offerable(newFromFavorites).prefix(8).map { video in
+            TopShelfFeed.Item(id: video.id, title: video.title, channel: video.channel?.name, image: video.thumbnailURL, start: 0, fraction: 0)
+        }
+        // The home screen is anyone's to see, so a locked profile puts nothing on it.
+        let feed = locks.isLocked(roster.activeID) ? TopShelfFeed(items: []) : TopShelfFeed(items: Array(items.prefix(12)), fresh: Array(fresh))
+        feed.write()
         TVTopShelfContentProvider.topShelfContentDidChange()
     }
 
@@ -359,6 +468,7 @@ final class TVModel {
 
     /// Whether playing `video` leaves no trace in the history.
     func isKeptOut(_ video: Video) -> Bool {
+        if isGuest { return true }
         if let choice = historyChoices[video.id] { return choice }
         guard recordsOnlySubscribed, let subscriptions, subscriptions.profile == roster.activeID else { return false }
         return !HistoryRule.records(video, subscribed: subscriptions.channels, watched: library.watched)
@@ -457,7 +567,7 @@ final class TVModel {
     func returned(since: Date?) async -> [TVLink.ReturnedProfile] {
         let cutoff = since ?? .distantPast
         var news: [TVLink.ReturnedProfile] = []
-        for profile in roster.profiles {
+        for profile in listedProfiles {
             let folder = roster.folder(for: profile.id)
             let isActive = profile.id == roster.activeID
             let source = isActive ? library : Library(directory: folder)
