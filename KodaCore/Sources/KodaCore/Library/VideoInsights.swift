@@ -52,4 +52,13 @@ public struct VideoInsights: Equatable, Sendable {
         result.channels = top(byChannel)
         return result
     }
+
+    /// "3h 12m", "45m": at least a minute.
+    public static func format(_ seconds: TimeInterval) -> String {
+        let formatter = DateComponentsFormatter()
+        formatter.unitsStyle = .abbreviated
+        formatter.allowedUnits = seconds >= 3600 ? [.hour, .minute] : [.minute]
+        formatter.zeroFormattingBehavior = .dropAll
+        return formatter.string(from: max(60, seconds)) ?? ""
+    }
 }

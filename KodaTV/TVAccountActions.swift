@@ -195,6 +195,13 @@ struct TVSaveView: View {
                     }
                 }
             }
+            Section {
+                row("Set Aside", id: "aside", isIn: model.library.isSetAside(video.id)) {
+                    if model.library.isSetAside(video.id) { model.library.restore(setAside: video.id) } else { model.library.setAside(video) }
+                }
+            } footer: {
+                Text("Out of the Watch Later row and the smart lists, and kept in your Library under Set Aside.").foregroundStyle(.secondary)
+            }
             if !model.library.videoPlaylists.isEmpty {
                 Section("Made in Koda") {
                     ForEach(model.library.videoPlaylists) { playlist in

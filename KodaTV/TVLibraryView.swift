@@ -8,6 +8,8 @@ struct TVLibraryView: View {
     @State private var playing: TVPlayRequest?
     @State private var account = Account()
     @State private var isAmbient = false
+    /// The history an iPhone brought in from YouTube and sent when pairing.
+    @State private var archive: HistoryArchive?
 
     /// What the active profile's YouTube account keeps, read when the page opens.
     private struct Account {
@@ -30,19 +32,13 @@ struct TVLibraryView: View {
                     if model.library.watched.isEmpty, summarized.isEmpty, model.library.savedMoments.isEmpty {
                         TVStatus(message: "Videos you watch here, summaries you write and moments you save from a transcript collect in your Library.")
                     }
-                    if !ambientItems.isEmpty {
-                        // As wide as the page, so Down from the tab bar lands on it wherever the focus was.
-                        HStack {
-                            Button("Ambient", systemImage: "sparkles.tv") { isAmbient = true }
-                            Spacer(minLength: 0)
-                        }
-                        .padding(.leading, 8)
-                        .focusSection()
-                    }
+                    places
+                    TVSmartListsRow()
                     if !model.library.videoPlaylists.isEmpty { kodaPlaylists }
-                    if !account.watchLater.isEmpty { TVShelfRow(title: "Watch Later", videos: account.watchLater) }
+                    let later = account.watchLater.filter { !model.library.isSetAside($0.id) }
+                    if !later.isEmpty { TVShelfRow(title: "Watch Later", videos: later) }
                     if !account.liked.isEmpty { TVShelfRow(title: "Liked Videos", videos: account.liked) }
-                    if !account.playlists.isEmpty { playlists }
+                    if !account.playlists.isEmpty { TVPlaylistRow(title: "Playlists", playlists: account.playlists) }
                     if !model.library.watched.isEmpty {
                         TVShelfRow(title: "History", videos: Array(model.library.watched.prefix(40)))
                     }
@@ -56,13 +52,40 @@ struct TVLibraryView: View {
                 }
                 .padding(.horizontal, 60)
             }
-            .navigationDestination(for: VideoPlaylistSummary.self) { TVPlaylistPage(playlist: $0) }
             .navigationDestination(for: VideoPlaylist.self) { TVKodaPlaylistPage(playlist: $0) }
             .fullScreenCover(item: $playing) { TVPlayerScreen(request: $0) }
             .fullScreenCover(isPresented: $isAmbient) { TVAmbientView(items: ambientItems) }
         }
-        .task(id: model.digests.count) { summarized = await model.summarizedVideos() }
+        .task(id: model.digests.count) {
+            summarized = await model.summarizedVideos()
+            await model.reloadReadVideos()
+        }
+        .task(id: model.roster.activeID) {
+            let folder = model.profileFolder
+            archive = await Task.detached(priority: .utility) { HistoryArchive.load(from: folder) }.value
+        }
         .task(id: Reading(profile: model.roster.activeID, edits: model.accountChanges.edits)) { await loadAccount() }
+    }
+
+    /// The Library's own pages. As wide as the page, so Down from the tab bar lands on it wherever the focus was.
+    private var places: some View {
+        HStack(spacing: 24) {
+            if !model.library.watched.isEmpty {
+                NavigationLink { TVHistoryPage() } label: { Label("History", systemImage: "clock") }
+                NavigationLink { TVInsightsPage() } label: { Label("Insights", systemImage: "chart.bar") }
+            }
+            if !model.library.setAside.isEmpty {
+                NavigationLink { TVSetAsidePage() } label: { Label("Set Aside", systemImage: "archivebox") }
+            }
+            if let archive, !archive.entries.isEmpty {
+                NavigationLink { TVEarlierPage(archive: archive) } label: { Label("Earlier on YouTube", systemImage: "clock.arrow.circlepath") }
+            }
+            if !ambientItems.isEmpty { Button("Ambient", systemImage: "sparkles.tv") { isAmbient = true } }
+            Spacer(minLength: 0)
+        }
+        .lineLimit(1)
+        .padding(.leading, 8)
+        .focusSection()
     }
 
     /// What the ambient screen shows: the moments saved and the main points of the summaries kept.
@@ -119,32 +142,6 @@ struct TVLibraryView: View {
         }
     }
 
-    private var playlists: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            Text("Playlists").font(.title3).fontWeight(.semibold).padding(.leading, 8)
-            ScrollView(.horizontal) {
-                LazyHStack(alignment: .top, spacing: 40) {
-                    ForEach(account.playlists) { playlist in
-                        NavigationLink(value: playlist) {
-                            VStack(alignment: .leading, spacing: 8) {
-                                Image(systemName: "music.note.list").font(.title2).foregroundStyle(.secondary)
-                                Text(playlist.title).font(.callout).fontWeight(.medium).lineLimit(2, reservesSpace: true)
-                                    .multilineTextAlignment(.leading)
-                                if let count = playlist.count { Text(count).font(.caption).foregroundStyle(.secondary) }
-                            }
-                            .padding(24)
-                            .frame(width: TVTheme.cardWidth, alignment: .leading)
-                        }
-                        .buttonStyle(.card)
-                    }
-                }
-                .padding(.vertical, 30).padding(.horizontal, 8)
-            }
-            .scrollClipDisabled()
-            .focusSection()
-        }
-    }
-
     private var moments: some View {
         VStack(alignment: .leading, spacing: 18) {
             Text("Saved Moments").font(.title3).fontWeight(.semibold).padding(.leading, 8)
@@ -172,6 +169,8 @@ struct TVLibraryView: View {
 /// The videos in one of the account's playlists.
 struct TVPlaylistPage: View {
     let playlist: VideoPlaylistSummary
+    /// One the account keeps, so its videos can be taken out.
+    var isOwn = true
     @Environment(TVModel.self) private var model
     @State private var videos: [Video] = []
     @State private var failure: String?
@@ -179,14 +178,13 @@ struct TVPlaylistPage: View {
     @State private var refused = false
 
     var body: some View {
-        ScrollView {
+        TVScrollPage(title: playlist.title) {
             if videos.isEmpty {
                 TVStatus(message: isLoading ? nil : failure ?? "This playlist has no videos.") { Task { await load() } }
             } else {
-                TVPlaylistGrid(videos: videos, remove: remove)
+                TVVideoGrid(videos: videos, playsAll: true, removal: isOwn ? TVRemoval(action: remove) : nil)
             }
         }
-        .navigationTitle(playlist.title)
         .accountFailure($refused, "Only playlists you made yourself can be changed. If this one is yours, check your connection and try again.")
         .task { await load() }
     }
@@ -223,55 +221,12 @@ struct TVKodaPlaylistPage: View {
     private var videos: [Video] { model.library.videoPlaylist(playlist.id)?.videos ?? playlist.videos }
 
     var body: some View {
-        ScrollView {
+        TVScrollPage(title: playlist.name) {
             if videos.isEmpty {
                 TVEmptyPage(message: "This playlist has no videos.")
             } else {
-                TVPlaylistGrid(videos: videos) { model.library.remove(videoId: $0.id, fromVideoPlaylist: playlist.id) }
+                TVVideoGrid(videos: videos, playsAll: true, removal: TVRemoval { model.library.remove(videoId: $0.id, fromVideoPlaylist: playlist.id) })
             }
         }
-        .navigationTitle(playlist.name)
-    }
-}
-
-/// A playlist's videos: Play All starts from the first, each followed by the next, and Remove Videos
-/// turns selecting a card into taking it out.
-private struct TVPlaylistGrid: View {
-    let videos: [Video]
-    let remove: (Video) -> Void
-    @Environment(TVModel.self) private var model
-    @State private var isEditing = false
-    @FocusState private var focused: String?
-
-    private let columns = Array(repeating: GridItem(.fixed(TVTheme.cardWidth), spacing: 40, alignment: .top), count: 4)
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 24) {
-                Button { model.playRequest = TVPlayRequest(playlist: videos) } label: { Label("Play All", systemImage: "play.fill") }
-                Button { isEditing.toggle() } label: {
-                    Label(isEditing ? "Done" : "Remove Videos", systemImage: isEditing ? "checkmark" : "minus.circle").lineLimit(1).fixedSize()
-                }
-                if isEditing { Text("Select a video to take it out.").font(.callout).foregroundStyle(.secondary) }
-                Spacer()
-            }
-            .padding(.horizontal, 60).padding(.top, 20)
-            .focusSection()
-            LazyVGrid(columns: columns, alignment: .leading, spacing: 40) {
-                ForEach(videos) { video in
-                    TVVideoCard(video: video, remove: isEditing ? { takeOut(video) } : nil)
-                        .focused($focused, equals: video.id)
-                }
-            }
-            .padding(.horizontal, 60).padding(.vertical, 30)
-        }
-    }
-
-    /// The focus goes to the card that takes its place, or nothing would have it.
-    private func takeOut(_ video: Video) {
-        let index = videos.firstIndex { $0.id == video.id } ?? 0
-        let rest = videos.filter { $0.id != video.id }
-        remove(video)
-        focused = rest.isEmpty ? nil : rest[min(index, rest.count - 1)].id
     }
 }

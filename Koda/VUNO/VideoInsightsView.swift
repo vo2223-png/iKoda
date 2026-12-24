@@ -35,8 +35,8 @@ struct VideoInsightsView: View {
         } else {
             VStack(alignment: .leading, spacing: 26) {
                 HStack(alignment: .top, spacing: 28) {
-                    figure(Self.format(insights.totalSeconds), "watched in all")
-                    if insights.recentSeconds > 0 { figure(Self.format(insights.recentSeconds), "in the last 30 days") }
+                    figure(VideoInsights.format(insights.totalSeconds), "watched in all")
+                    if insights.recentSeconds > 0 { figure(VideoInsights.format(insights.recentSeconds), "in the last 30 days") }
                 }
                 if !insights.topics.isEmpty {
                     bars("By Topic", insights.topics,
@@ -78,7 +78,7 @@ struct VideoInsightsView: View {
                     .foregroundStyle(.tint)
                     .cornerRadius(5)
                     .annotation(position: .trailing) {
-                        Text(Self.format(share.seconds)).font(.scaled(.caption).monospacedDigit()).foregroundStyle(.secondary)
+                        Text(VideoInsights.format(share.seconds)).font(.scaled(.caption).monospacedDigit()).foregroundStyle(.secondary)
                     }
             }
             .chartXAxis(.hidden)
@@ -87,13 +87,5 @@ struct VideoInsightsView: View {
             .frame(height: CGFloat(shares.count) * 38 + 4)
             if let note { Text(note).font(.scaled(.caption)).foregroundStyle(.tertiary) }
         }
-    }
-
-    static func format(_ seconds: TimeInterval) -> String {
-        let formatter = DateComponentsFormatter()
-        formatter.unitsStyle = .abbreviated
-        formatter.allowedUnits = seconds >= 3600 ? [.hour, .minute] : [.minute]
-        formatter.zeroFormattingBehavior = .dropAll
-        return formatter.string(from: max(60, seconds)) ?? ""
     }
 }

@@ -44,9 +44,14 @@ final class TVModel {
     /// The transcript, channel or list open over that page.
     var pageScreen: TVPageScreen?
 
+    /// A channel or playlist opened from Search. Over the tabs, as anything pushed there lies under the keyboard.
+    var searchScreen: TVPageScreen?
+
     /// What is on top, which is where the player has to open from.
-    enum Layer { case tabs, page, pageScreen }
-    var topLayer: Layer { pageVideo == nil ? .tabs : pageScreen == nil ? .page : .pageScreen }
+    enum Layer { case tabs, search, page, pageScreen }
+    /// What a video's page opens over.
+    var baseLayer: Layer { searchScreen == nil ? .tabs : .search }
+    var topLayer: Layer { pageVideo == nil ? baseLayer : pageScreen == nil ? .page : .pageScreen }
     /// The secrets of the iPhones paired with this Apple TV, which let them start a video here (`TVLink`).
     private(set) var links: [Data] = TVModel.loadLinks()
     /// The videos a summary is being written for, so a card or page can show it and not start a second.
@@ -79,6 +84,20 @@ final class TVModel {
     var skipsSponsors: Bool {
         didSet { defaults.set(skipsSponsors, forKey: "tv.skipsSponsors") }
     }
+    /// Whether the video YouTube would play next starts by itself when one ends.
+    var autoplaysVideos: Bool {
+        didSet { defaults.set(autoplaysVideos, forKey: "tv.autoplay") }
+    }
+    /// The player's speed, kept from one video to the next until the app closes.
+    var playbackSpeed: Float = 1
+    var pageTheme: TVPageTheme {
+        didSet { defaults.set(pageTheme.rawValue, forKey: "tv.theme") }
+    }
+    var accent: TVAccent {
+        didSet { defaults.set(accent.rawValue, forKey: "tv.accent") }
+    }
+    /// What the smart lists are asked of.
+    let readVideos = ReadVideos()
     private(set) var chosenModels: [AIProvider: String] = [:]
     /// Videos from channels the profile's account doesn't subscribe to stay out of the history.
     var recordsOnlySubscribed: Bool {
@@ -143,6 +162,9 @@ final class TVModel {
         detail = defaults.string(forKey: "tv.detail").flatMap(DigestDetail.init(rawValue:)) ?? .standard
         skipsSponsors = defaults.object(forKey: "tv.skipsSponsors") as? Bool ?? true
         jumpsOverSponsors = defaults.object(forKey: "tv.jumpsOverSponsors") as? Bool ?? true
+        autoplaysVideos = defaults.object(forKey: "tv.autoplay") as? Bool ?? true
+        pageTheme = defaults.string(forKey: "tv.theme").flatMap(TVPageTheme.init(rawValue:)) ?? .softUmber
+        accent = defaults.string(forKey: "tv.accent").flatMap(TVAccent.init(rawValue:)) ?? .cream
         recordsOnlySubscribed = defaults.object(forKey: "tv.subscribedOnly") as? Bool ?? true
         for provider in AIProvider.allCases where provider.isCloud {
             if let name = defaults.string(forKey: "tv.model." + provider.rawValue) { chosenModels[provider] = name }
@@ -275,6 +297,13 @@ final class TVModel {
                 let merged = PairingBundle.merging(VideoDigestStore.load(in: folder), with: paired.digests)
                 Task.detached { VideoDigestStore.save(merged, in: folder) }
             }
+            if let archive = paired.archive {
+                Task.detached {
+                    var kept = HistoryArchive.load(from: folder)
+                    kept.merge(archive.entries)
+                    try? kept.save(to: folder)
+                }
+            }
             if let cookies = paired.cookies {
                 keychain.save(cookies, for: id)
                 Task { await music.accounts.forget(id) }
@@ -394,6 +423,10 @@ final class TVModel {
             throw error
         }
     }
+
+    /// The transcript in one of the video's other caption languages, for reading only: the index keeps
+    /// the preferred one.
+    func transcript(of track: CaptionTrack) async throws -> Transcript { try await music.transcript(track) }
 
     private func fetchTranscript(of video: Video) async throws -> Transcript? {
         let stream = try await stream(for: video.id)
@@ -530,6 +563,10 @@ final class TVModel {
             }.value
         }
     }
+
+    /// The videos transcripts were read of, and those watched: what smart lists and Insights count. The
+    /// index lies beside the profiles here, not in each one's folder.
+    func reloadReadVideos() async { await readVideos.reload(library: library, transcripts: directory) }
 
     /// The videos with a summary kept here.
     func summarizedVideos() async -> [Video] {

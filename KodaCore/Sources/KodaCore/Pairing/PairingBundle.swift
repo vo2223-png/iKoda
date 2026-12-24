@@ -10,12 +10,15 @@ nonisolated public struct PairedProfile: Codable, Sendable {
     /// The account's cookies. Present only when the listener turned on "Send YouTube sign-in" for
     /// this profile.
     public var cookies: YouTubeCookies?
+    /// The watch history imported from YouTube, which no sync carries. Sent when pairing, not with updates.
+    public var archive: HistoryArchive?
 
-    public init(profile: KodaProfile, library: Data, digests: [String: VideoDigest], cookies: YouTubeCookies? = nil) {
+    public init(profile: KodaProfile, library: Data, digests: [String: VideoDigest], cookies: YouTubeCookies? = nil, archive: HistoryArchive? = nil) {
         self.profile = profile
         self.library = library
         self.digests = digests
         self.cookies = cookies
+        self.archive = archive
     }
 }
 

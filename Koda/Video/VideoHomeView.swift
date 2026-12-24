@@ -505,9 +505,9 @@ private struct SearchFilterBar: View {
     var body: some View {
         ScrollView(.horizontal) {
             HStack(spacing: 10) {
-                menu("Upload Date", value: \.uploadDate, options: VideoSearchFilters.UploadDate.allCases, any: "Any Time", title: Self.title)
-                menu("Length", value: \.length, options: [.underFourMinutes, .fourToTwentyMinutes, .overTwentyMinutes], any: "Any Length", title: Self.title)
-                menu("Type", value: \.type, options: VideoSearchFilters.ResultType.allCases, any: "All Results", title: Self.title)
+                menu("Upload Date", value: \.uploadDate, options: VideoSearchFilters.UploadDate.allCases, any: "Any Time", title: \.title)
+                menu("Length", value: \.length, options: [.underFourMinutes, .fourToTwentyMinutes, .overTwentyMinutes], any: "Any Length", title: \.title)
+                menu("Type", value: \.type, options: VideoSearchFilters.ResultType.allCases, any: "All Results", title: \.title)
                 Picker("Sort By", selection: binding(\.sort)) {
                     Text("Relevance").tag(VideoSearchFilters.Sort.relevance)
                     Text("View Count").tag(VideoSearchFilters.Sort.viewCount)
@@ -546,32 +546,6 @@ private struct SearchFilterBar: View {
 
     private func refine(_ filters: VideoSearchFilters) {
         Task { await model.refine(filters, music: app.music) }
-    }
-
-    static func title(_ date: VideoSearchFilters.UploadDate) -> String {
-        switch date {
-        case .lastHour: "Last Hour"
-        case .today: "Today"
-        case .thisWeek: "This Week"
-        case .thisMonth: "This Month"
-        case .thisYear: "This Year"
-        }
-    }
-
-    static func title(_ length: VideoSearchFilters.Length) -> String {
-        switch length {
-        case .underFourMinutes: "Under 4 Minutes"
-        case .fourToTwentyMinutes: "4–20 Minutes"
-        case .overTwentyMinutes: "Over 20 Minutes"
-        }
-    }
-
-    static func title(_ type: VideoSearchFilters.ResultType) -> String {
-        switch type {
-        case .videos: "Videos"
-        case .channels: "Channels"
-        case .playlists: "Playlists"
-        }
     }
 }
 

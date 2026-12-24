@@ -4,7 +4,7 @@ import SwiftUI
 /// A screen opened from a video's page. It covers the page rather than being pushed on it: Back would
 /// close the page with everything pushed there, and it can't be caught inside a cover.
 enum TVPageScreen: Hashable, Identifiable {
-    case transcript(Video), ask(Video), save(Video), channel(ChannelRef, id: String)
+    case transcript(Video), ask(Video), save(Video), channel(ChannelRef, id: String), playlist(VideoPlaylistSummary)
 
     var id: Self { self }
 }
@@ -19,9 +19,10 @@ struct TVPageScreenView: View {
             case .ask(let video): TVAskView(video: video)
             case .save(let video): TVSaveView(video: video)
             case .channel(let channel, let id): TVChannelPage(channel: channel, id: id)
+            case .playlist(let playlist): TVPlaylistPage(playlist: playlist, isOwn: false)
             }
         }
-        .background(TVTheme.page.ignoresSafeArea())
+        .background(TVPageBackground())
     }
 }
 

@@ -15,7 +15,7 @@ struct KodaTVApp: App {
             TVRootView()
                 .environment(model)
                 .preferredColorScheme(.dark)
-                .tint(TVTheme.lace)
+                .tint(model.accent.color)
         }
     }
 }

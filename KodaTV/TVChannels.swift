@@ -31,24 +31,33 @@ struct TVChannelTile: View {
     let channel: ChannelRef
     let id: String
     var size: CGFloat = 180
+    var inSearch = false
     @Environment(TVModel.self) private var model
 
     var body: some View {
         let isFavorite = model.library.isFavoriteChannel(id)
-        NavigationLink { TVChannelPage(channel: channel, id: id) } label: {
-            TVChannelAvatar(channel: channel, size: size)
-                .hoverEffect(.highlight)
-            HStack(spacing: 8) {
-                if isFavorite { Image(systemName: "star.fill").font(.caption2) }
-                Text(channel.name).lineLimit(1)
+        Group {
+            if inSearch {
+                Button { model.searchScreen = .channel(channel, id: id) } label: { label(isFavorite) }
+            } else {
+                NavigationLink { TVChannelPage(channel: channel, id: id) } label: { label(isFavorite) }
             }
-            .font(.caption)
-            .frame(width: size + 40)
         }
         .buttonStyle(.borderless)
         .buttonBorderShape(.circle)
         .accessibilityLabel(channel.name)
         .accessibilityValue(isFavorite ? "Favorite" : "")
+    }
+
+    @ViewBuilder private func label(_ isFavorite: Bool) -> some View {
+        TVChannelAvatar(channel: channel, size: size)
+            .hoverEffect(.highlight)
+        HStack(spacing: 8) {
+            if isFavorite { Image(systemName: "star.fill").font(.caption2) }
+            Text(channel.name).lineLimit(1)
+        }
+        .font(.caption)
+        .frame(width: size + 40)
     }
 }
 
@@ -98,7 +107,7 @@ struct TVChannelsPage: View {
         let groups = ChannelRef.directory(kept, favorites: model.library.favoriteChannels)
         let favorites = groups.filter { $0.letter == ChannelRef.favoritesLetter }.flatMap(\.channels)
         let others = groups.filter { $0.letter != ChannelRef.favoritesLetter }.flatMap(\.channels)
-        ScrollView {
+        TVScrollPage(title: "Channels") {
             if groups.isEmpty {
                 TVStatus(message: isLoading ? nil : "Your channels couldn't be read. Check your connection.") { Task { await load() } }
             } else {
@@ -109,7 +118,6 @@ struct TVChannelsPage: View {
                 .padding(.horizontal, 60).padding(.vertical, 30)
             }
         }
-        .navigationTitle("Channels")
         .task { await load() }
     }
 

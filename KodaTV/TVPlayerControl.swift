@@ -69,6 +69,13 @@ final class TVPlayerControl {
 
     func pause() { player?.pause() }
 
+    /// The speed it plays at, now if it is playing and whenever it plays again.
+    func setSpeed(_ speed: Float) {
+        guard let player else { return }
+        player.defaultRate = speed
+        if player.rate != 0 { player.rate = speed }
+    }
+
     func togglePlayback() {
         guard let player else { return }
         if player.rate == 0 { player.play() } else { player.pause() }

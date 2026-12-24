@@ -51,6 +51,38 @@ public struct HistoryArchive: Codable, Sendable, Equatable {
         return added
     }
 
+    // MARK: Reading
+
+    /// A month of the list, for its heading.
+    public struct Month: Identifiable, Sendable {
+        public let id: Int
+        public let title: String
+        public var entries: [Entry]
+    }
+
+    /// The entries under their month, in the order they come (newest first).
+    public static func months(of entries: [Entry]) -> [Month] {
+        let calendar = Calendar.current
+        var result: [Month] = []
+        for entry in entries {
+            let parts = calendar.dateComponents([.year, .month], from: entry.date)
+            let key = (parts.year ?? 0) * 100 + (parts.month ?? 0)
+            if result.last?.id == key {
+                result[result.count - 1].entries.append(entry)
+            } else {
+                result.append(Month(id: key, title: entry.date.formatted(.dateTime.month(.wide).year()), entries: [entry]))
+            }
+        }
+        return result
+    }
+
+    /// The entries whose title or channel holds the text; all of them for none.
+    public func entries(matching query: String) -> [Entry] {
+        let text = query.trimmingCharacters(in: .whitespaces)
+        guard !text.isEmpty else { return entries }
+        return entries.filter { $0.title.localizedStandardContains(text) || ($0.channel?.localizedStandardContains(text) ?? false) }
+    }
+
     // MARK: Storage
 
     private static func file(in directory: URL) -> URL { directory.appending(path: "history-archive.json") }

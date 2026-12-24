@@ -90,6 +90,36 @@ public struct SmartList: Identifiable, Hashable, Codable, Sendable {
         return true
     }
 
+    /// The lengths an editor offers.
+    public enum Length: String, CaseIterable, Identifiable, Sendable {
+        case any, under10, under20, between20and45, over45
+        public var id: Self { self }
+        public var title: String {
+            switch self {
+            case .any: "Any Length"
+            case .under10: "Under 10 Minutes"
+            case .under20: "Under 20 Minutes"
+            case .between20and45: "20 to 45 Minutes"
+            case .over45: "Over 45 Minutes"
+            }
+        }
+        var range: (min: Int?, max: Int?) {
+            switch self {
+            case .any: (nil, nil)
+            case .under10: (nil, 10)
+            case .under20: (nil, 20)
+            case .between20and45: (20, 45)
+            case .over45: (45, nil)
+            }
+        }
+    }
+
+    /// The offered length its minutes stand for; any other pair of minutes reads as any.
+    public var length: Length {
+        get { Length.allCases.first { $0.range == (minMinutes, maxMinutes) } ?? .any }
+        set { (minMinutes, maxMinutes) = newValue.range }
+    }
+
     /// "Business · unwatched · under 20 min": what the list asks for, for under its name.
     public var criteria: String {
         var parts: [String] = []

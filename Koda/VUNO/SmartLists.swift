@@ -1,49 +1,6 @@
 import KodaCore
 import SwiftUI
 
-/// Every video Koda has read the words of, plus what was watched: what a smart list is asked of.
-/// Read off the device when a page that needs it opens, then kept, so a list's count costs nothing.
-@MainActor
-@Observable
-final class ReadVideos {
-    private(set) var videos: [Video] = []
-    /// What Home's "From Your Library" shelf shows.
-    private(set) var resurfaced: [Video] = []
-
-    /// Home's shelf: kept a while ago and not watched, a different few each day.
-    func refreshResurfaced(library: Library, digests: [String: VideoDigest]) async {
-        guard let directory = library.directory else { return resurfaced = [] }
-        let watched = Set(library.watched.map(\.id)).union(library.videoProgress.keys)
-        let aside = Set(library.setAside.map(\.id))
-        let summarized = Set(digests.filter { !$0.value.summary.isEmpty }.keys)
-        let picked = await Task.detached(priority: .utility) {
-            Resurface.pick(from: TranscriptIndex.kept(in: directory), watched: watched, setAside: aside, summarized: summarized)
-        }.value
-        resurfaced = library.offerable(picked)
-    }
-
-    func reload(library: Library) async {
-        let watched = library.watched
-        let directory = library.directory
-        let found = await Task.detached(priority: .utility) { () -> [Video] in
-            var seen = Set<String>()
-            var all: [Video] = []
-            for video in (directory.map { TranscriptIndex.kept(in: $0).map(\.video) } ?? []) + watched where seen.insert(video.id).inserted {
-                all.append(video)
-            }
-            return all
-        }.value
-        videos = found
-    }
-
-    func matches(_ list: SmartList, library: Library, digests: [String: VideoDigest]) -> [Video] {
-        let watched = Set(library.watched.map(\.id)).union(library.videoProgress.keys)
-        return library.offerable(videos).filter {
-            list.includes($0, digest: digests[$0.id], watched: watched.contains($0.id)) && !library.isSetAside($0.id)
-        }
-    }
-}
-
 /// The smart lists as rows of Library, with a way to make one.
 struct SmartListsSection: View {
     @Environment(AppModel.self) private var app
@@ -145,36 +102,8 @@ struct SmartListEditor: View {
     @Environment(Library.self) private var library
     @Environment(\.dismiss) private var dismiss
 
-    private enum Length: String, CaseIterable, Identifiable {
-        case any, under10, under20, between20and45, over45
-        var id: Self { self }
-        var title: String {
-            switch self {
-            case .any: "Any Length"
-            case .under10: "Under 10 Minutes"
-            case .under20: "Under 20 Minutes"
-            case .between20and45: "20 to 45 Minutes"
-            case .over45: "Over 45 Minutes"
-            }
-        }
-        var range: (min: Int?, max: Int?) {
-            switch self {
-            case .any: (nil, nil)
-            case .under10: (nil, 10)
-            case .under20: (nil, 20)
-            case .between20and45: (20, 45)
-            case .over45: (45, nil)
-            }
-        }
-    }
-
-    private var length: Binding<Length> {
-        Binding {
-            Length.allCases.first { $0.range == (list.minMinutes, list.maxMinutes) } ?? .any
-        } set: {
-            list.minMinutes = $0.range.min
-            list.maxMinutes = $0.range.max
-        }
+    private var length: Binding<SmartList.Length> {
+        Binding { list.length } set: { list.length = $0 }
     }
 
     var body: some View {
@@ -195,7 +124,7 @@ struct SmartListEditor: View {
                 }
                 Section {
                     Picker("Length", selection: length) {
-                        ForEach(Length.allCases) { Text($0.title).tag($0) }
+                        ForEach(SmartList.Length.allCases) { Text($0.title).tag($0) }
                     }
                     Toggle("Only videos not watched", isOn: $list.unwatchedOnly)
                     Toggle("Only videos with no summary yet", isOn: $list.withoutSummary)

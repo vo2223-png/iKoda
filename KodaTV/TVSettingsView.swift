@@ -47,11 +47,17 @@ struct TVSettingsView: View {
                     }
                 }
                 Section {
+                    Toggle("Autoplay", isOn: $model.autoplaysVideos)
                     Toggle("Skip Sponsors", isOn: $model.jumpsOverSponsors)
                 } header: {
                     Text("Playback")
                 } footer: {
-                    Text("Jumps over sponsors, self-promotion and subscribe reminders as a video plays, where SponsorBlock's volunteers marked them. Each part is skipped once, so going back to it plays it. SponsorBlock is sent only the first four characters of a scrambled video ID.").foregroundStyle(.secondary)
+                    Text("Autoplay plays the video YouTube suggests when one ends, after a few seconds to say no. Skip Sponsors jumps over sponsors, self-promotion and subscribe reminders as a video plays, where SponsorBlock's volunteers marked them. Each part is skipped once, so going back to it plays it. SponsorBlock is sent only the first four characters of a scrambled video ID.").foregroundStyle(.secondary)
+                }
+                Section("Look") {
+                    NavigationLink { TVLookView() } label: {
+                        LabeledContent("Theme and Accent", value: "\(model.pageTheme.title), \(model.accent.title)")
+                    }
                 }
                 Section("Suggestions") {
                     let hidden = model.library.notInterested

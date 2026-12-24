@@ -149,14 +149,40 @@ public struct VideoStoryboard: Sendable, Hashable {
 public struct VideoSearchFilters: Sendable, Hashable {
     public enum UploadDate: Int, Sendable, CaseIterable {
         case lastHour = 1, today, thisWeek, thisMonth, thisYear
+
+        public var title: String {
+            switch self {
+            case .lastHour: "Last Hour"
+            case .today: "Today"
+            case .thisWeek: "This Week"
+            case .thisMonth: "This Month"
+            case .thisYear: "This Year"
+            }
+        }
     }
 
     public enum ResultType: Int, Sendable, CaseIterable {
         case videos = 1, channels, playlists
+
+        public var title: String {
+            switch self {
+            case .videos: "Videos"
+            case .channels: "Channels"
+            case .playlists: "Playlists"
+            }
+        }
     }
 
     public enum Length: Int, Sendable, CaseIterable {
         case underFourMinutes = 1, overTwentyMinutes, fourToTwentyMinutes
+
+        public var title: String {
+            switch self {
+            case .underFourMinutes: "Under 4 Minutes"
+            case .fourToTwentyMinutes: "4–20 Minutes"
+            case .overTwentyMinutes: "Over 20 Minutes"
+            }
+        }
     }
 
     public enum Sort: Int, Sendable, CaseIterable {

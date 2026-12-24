@@ -10,36 +10,6 @@ struct HistoryArchiveView: View {
     @State private var query = ""
     @State private var confirmsRemoval = false
 
-    private struct Month: Identifiable {
-        let id: Int
-        let title: String
-        var entries: [HistoryArchive.Entry]
-    }
-
-    /// The entries under their month, in the order they come (newest first).
-    private func months(of entries: [HistoryArchive.Entry]) -> [Month] {
-        let calendar = Calendar.current
-        var result: [Month] = []
-        for entry in entries {
-            let parts = calendar.dateComponents([.year, .month], from: entry.date)
-            let key = (parts.year ?? 0) * 100 + (parts.month ?? 0)
-            if result.last?.id == key {
-                result[result.count - 1].entries.append(entry)
-            } else {
-                result.append(Month(id: key, title: entry.date.formatted(.dateTime.month(.wide).year()), entries: [entry]))
-            }
-        }
-        return result
-    }
-
-    private func matches(_ entries: [HistoryArchive.Entry]) -> [HistoryArchive.Entry] {
-        let text = query.trimmingCharacters(in: .whitespaces)
-        guard !text.isEmpty else { return entries }
-        return entries.filter {
-            $0.title.localizedStandardContains(text) || ($0.channel?.localizedStandardContains(text) ?? false)
-        }
-    }
-
     var body: some View {
         Group {
             if let archive {
@@ -47,12 +17,12 @@ struct HistoryArchiveView: View {
                     ContentUnavailableView("Nothing Imported", systemImage: "clock.arrow.circlepath",
                                            description: Text("Import your YouTube watch history from Google Takeout in Settings, Back Up and Restore."))
                 } else {
-                    let shown = matches(archive.entries)
+                    let shown = archive.entries(matching: query)
                     List {
                         if shown.isEmpty {
                             ContentUnavailableView.search(text: query).listRowBackground(Color.clear)
                         }
-                        ForEach(months(of: shown)) { month in
+                        ForEach(HistoryArchive.months(of: shown)) { month in
                             Section(month.title) {
                                 ForEach(month.entries) { entry in
                                     NavigationLink(value: Route.video(entry.video)) { VideoRow(video: entry.video, thumbnailWidth: 120) }

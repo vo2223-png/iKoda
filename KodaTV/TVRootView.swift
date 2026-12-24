@@ -16,7 +16,7 @@ struct TVRootView: View {
             Tab("Library", systemImage: "books.vertical") { TVLibraryView() }
             Tab("Settings", systemImage: "gearshape") { TVSettingsView() }
         }
-        .background(TVTheme.page.ignoresSafeArea())
+        .background(TVPageBackground())
         .tvPlayer(on: .tabs)
         .task {
             let receiver = TVReceiver(model: model)
@@ -31,12 +31,9 @@ struct TVRootView: View {
         }
         .onChange(of: model.links) { receiver?.refresh(active: scenePhase == .active) }
         .onOpenURL { model.open($0) }
-        .fullScreenCover(item: Bindable(model).pageVideo) { video in
-            NavigationStack { TVVideoPage(video: video) }
-                .id(video.id)
-                .background(TVTheme.page.ignoresSafeArea())
-                .tvPlayer(on: .page)
-                .fullScreenCover(item: Bindable(model).pageScreen) { TVPageScreenView(screen: $0).tvPlayer(on: .pageScreen) }
+        .tvVideoPage(on: .tabs)
+        .fullScreenCover(item: Bindable(model).searchScreen) {
+            TVPageScreenView(screen: $0).tvPlayer(on: .search).tvVideoPage(on: .search)
         }
         .tvDialogs {
             $0.alert("Couldn't Summarize", isPresented: Binding(get: { model.summaryNotice != nil }, set: { if !$0 { model.summaryNotice = nil } }),

@@ -102,7 +102,7 @@ final class AppleTVPairer {
         let name = tvName
         working = Task {
             do {
-                let paired = try await app.pairedProfiles(profiles, withSignIn: withSignIn)
+                let paired = try await app.pairedProfiles(profiles, withSignIn: withSignIn, withArchive: true)
                 var models: [AIProvider: String] = [:]
                 for provider in AIProvider.allCases where provider.isCloud {
                     let chosen = app.settings.aiModel(for: provider)
@@ -137,8 +137,8 @@ final class AppleTVPairer {
 
 extension AppModel {
     /// These profiles as an Apple TV takes them: each with its library and summaries, and its YouTube
-    /// sign-in only where `withSignIn` holds it.
-    func pairedProfiles(_ ids: Set<UUID>, withSignIn: Set<UUID>) async throws -> [PairedProfile] {
+    /// sign-in only where `withSignIn` holds it, and the history imported from YouTube if asked.
+    func pairedProfiles(_ ids: Set<UUID>, withSignIn: Set<UUID>, withArchive: Bool = false) async throws -> [PairedProfile] {
         var paired: [PairedProfile] = []
         for profile in roster.profiles where ids.contains(profile.id) {
             let folder = roster.folder(for: profile.id)
@@ -150,7 +150,9 @@ extension AppModel {
             if withSignIn.contains(profile.id), profile.isSignedIn, !profile.isExpired, case .found(let found) = keychain.read(profile.id) {
                 cookies = found
             }
-            paired.append(PairedProfile(profile: profile, library: data, digests: digests, cookies: cookies))
+            let archive = withArchive ? await Task.detached { HistoryArchive.load(from: folder) }.value : nil
+            paired.append(PairedProfile(profile: profile, library: data, digests: digests, cookies: cookies,
+                                        archive: archive?.entries.isEmpty == false ? archive : nil))
         }
         return paired
     }

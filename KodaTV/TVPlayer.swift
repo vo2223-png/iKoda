@@ -29,6 +29,8 @@ struct TVPlayerScreen: View {
     @State private var stream: VideoStream?
     @State private var chapters: [VideoChapter] = []
     @State private var failure: String?
+    /// What YouTube would play next, for when nothing is queued.
+    @State private var suggested: Video?
     /// What the Info panel sees of the player; a new one for each video.
     @State private var control = TVPlayerControl()
     /// What the listener's other devices are offered to take up.
@@ -42,7 +44,7 @@ struct TVPlayerScreen: View {
         ZStack {
             Color.black.ignoresSafeArea()
             if let stream {
-                TVPlayerView(stream: stream, video: current.video, start: current.start, chapters: chapters, model: model, control: control, isKeptOut: model.isKeptOut(current.video), onToggleHistory: {
+                TVPlayerView(stream: stream, video: current.video, start: current.start, chapters: chapters, model: model, control: control, speed: model.playbackSpeed, isKeptOut: model.isKeptOut(current.video), onToggleHistory: {
                     let keeps = !model.isKeptOut(current.video)
                     model.setKeptOut(keeps, current.video)
                     if keeps { handoff.end() }
@@ -52,7 +54,7 @@ struct TVPlayerScreen: View {
                     model.library.setProgress(position, of: duration, for: current.video.id)
                     model.touch()
                     handoff.offer(current.video.id, at: position)
-                }, onFinish: playNext)
+                }, onFinish: finished, onNext: { play($0, then: []) })
                 .id(current.id)
                 .ignoresSafeArea()
             } else if let failure {
@@ -79,17 +81,29 @@ struct TVPlayerScreen: View {
         // The chapters come once the video is playing, so they never hold it up.
         .task(id: stream != nil) {
             guard stream != nil else { return }
-            chapters = (try? await model.music.watchPage(current.video.id).chapters) ?? []
+            guard let page = try? await model.music.watchPage(current.video.id), !Task.isCancelled else { return }
+            chapters = page.chapters
+            let offered = model.library.offerable(page.related.videos)
+            suggested = offered.first { $0.id == page.autoplayId } ?? offered.first
         }
     }
 
-    /// The video ended: the next one in the queue starts from its beginning; with none, the player stays.
-    private func playNext() {
-        guard let next = current.queue.first else { return }
+    /// The video ended: the next one in the queue starts at once. With none, what YouTube would play is
+    /// returned, to be offered first, if Autoplay is on; otherwise the player stays.
+    private func finished() -> Video? {
+        if let next = current.queue.first {
+            play(next, then: Array(current.queue.dropFirst()))
+            return nil
+        }
+        return model.autoplaysVideos ? suggested : nil
+    }
+
+    private func play(_ next: Video, then queue: [Video]) {
         var request = TVPlayRequest(video: next)
-        request.queue = Array(current.queue.dropFirst())
+        request.queue = queue
         stream = nil
         chapters = []
+        suggested = nil
         failure = nil
         control = TVPlayerControl()
         current = request
@@ -103,12 +117,15 @@ private struct TVPlayerView: UIViewControllerRepresentable {
     let chapters: [VideoChapter]
     let model: TVModel
     let control: TVPlayerControl
+    let speed: Float
     let isKeptOut: Bool
     let onToggleHistory: () -> Void
     let onProgress: (TimeInterval, TimeInterval) -> Void
-    let onFinish: () -> Void
+    /// The video to offer next, if any.
+    let onFinish: () -> Video?
+    let onNext: (Video) -> Void
 
-    func makeCoordinator() -> Coordinator { Coordinator(control: control, onProgress: onProgress, onFinish: onFinish) }
+    func makeCoordinator() -> Coordinator { Coordinator(control: control, onProgress: onProgress, onFinish: onFinish, onNext: onNext) }
 
     func makeUIViewController(context: Context) -> AVPlayerViewController {
         let item = AVPlayerItem(url: stream.url)
@@ -118,6 +135,7 @@ private struct TVPlayerView: UIViewControllerRepresentable {
         title.extendedLanguageTag = "und"
         item.externalMetadata = [title]
         let player = AVPlayer(playerItem: item)
+        player.defaultRate = speed
         let controller = AVPlayerViewController()
         controller.player = player
         controller.customInfoViewControllers = TVPlayerInfo.panels(video: video, model: model, control: control)
@@ -136,8 +154,18 @@ private struct TVPlayerView: UIViewControllerRepresentable {
         let transcript = UIAction(title: "Transcript", image: UIImage(systemName: "text.quote")) { [weak coordinator, model, video, control] _ in
             coordinator?.present(TVTranscriptSheet(video: video, control: control).environment(model))
         }
-        controller.transportBarCustomMenuItems = [transcript, keep]
+        // The system's own speed control doesn't appear on this bar, so the speeds are a menu of ours.
+        let speeds = UIMenu(title: "Playback Speed", image: UIImage(systemName: "gauge.with.dots.needle.67percent"), options: .singleSelection,
+                            children: Self.speeds.map { value in
+            UIAction(title: value == 1 ? "Normal" : "\(value.formatted())×", state: value == speed ? .on : .off) { [model, control] _ in
+                model.playbackSpeed = value
+                control.setSpeed(value)
+            }
+        })
+        controller.transportBarCustomMenuItems = [transcript, speeds, keep]
     }
+
+    private static let speeds: [Float] = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2]
 
     static func dismantleUIViewController(_ controller: AVPlayerViewController, coordinator: Coordinator) {
         coordinator.stop()
@@ -147,7 +175,8 @@ private struct TVPlayerView: UIViewControllerRepresentable {
     final class Coordinator {
         private let control: TVPlayerControl
         private let onProgress: (TimeInterval, TimeInterval) -> Void
-        private let onFinish: () -> Void
+        private let onFinish: () -> Video?
+        private let onNext: (Video) -> Void
         private var player: AVPlayer?
         private var observer: Any?
         private var clock: Any?
@@ -156,10 +185,11 @@ private struct TVPlayerView: UIViewControllerRepresentable {
         private var wayBack: Task<Void, Never>?
         weak var controller: AVPlayerViewController?
 
-        init(control: TVPlayerControl, onProgress: @escaping (TimeInterval, TimeInterval) -> Void, onFinish: @escaping () -> Void) {
+        init(control: TVPlayerControl, onProgress: @escaping (TimeInterval, TimeInterval) -> Void, onFinish: @escaping () -> Video?, onNext: @escaping (Video) -> Void) {
             self.control = control
             self.onProgress = onProgress
             self.onFinish = onFinish
+            self.onNext = onNext
         }
 
         func attach(_ player: AVPlayer, start: TimeInterval) {
@@ -177,7 +207,7 @@ private struct TVPlayerView: UIViewControllerRepresentable {
             ended = NotificationCenter.default.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: player.currentItem, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
                     self?.report()
-                    self?.onFinish()
+                    if let next = self?.onFinish() { self?.offer(next) }
                 }
             }
             if start > 1 {
@@ -223,6 +253,20 @@ private struct TVPlayerView: UIViewControllerRepresentable {
                 guard !Task.isCancelled else { return }
                 self?.controller?.contextualActions = []
             }
+        }
+
+        /// Counts down to the next video over the one that ended, in place of any sheet still open.
+        private func offer(_ next: Video) {
+            guard let controller else { return }
+            guard controller.presentedViewController == nil else {
+                controller.dismiss(animated: true) { [weak self] in self?.offer(next) }
+                return
+            }
+            present(TVUpNext(video: next) { [weak self] in
+                self?.controller?.dismiss(animated: true) { self?.onNext(next) }
+            } cancel: { [weak self] in
+                self?.controller?.dismiss(animated: true)
+            })
         }
 
         /// A sheet over the video, which plays on behind it; the remote's Back closes it.

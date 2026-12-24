@@ -2,9 +2,6 @@ import KodaCore
 import SwiftUI
 
 enum TVTheme {
-    /// The Soft Umber page, the same warm charcoal as the iPhone's theme of that name.
-    static let page = Color(red: 0x24 / 255, green: 0x1F / 255, blue: 0x1B / 255)
-    static let lace = Color(red: 0xEA / 255, green: 0xDC / 255, blue: 0xCB / 255)
     static let cardWidth: CGFloat = 400
 }
 
@@ -82,6 +79,7 @@ struct TVVideoCard: View {
     var caption: String?
     /// Set while a playlist is being edited: selecting the card takes the video out instead of playing it.
     var remove: (() -> Void)?
+    var removeSymbol = "minus.circle.fill"
     @Environment(TVModel.self) private var model
     /// When a hold last opened the page.
     @State private var heldAt = Date.distantPast
@@ -100,10 +98,10 @@ struct TVVideoCard: View {
                     .frame(height: TVTheme.cardWidth * 9 / 16)
                     .overlay(alignment: .topTrailing) {
                         if remove != nil {
-                            Image(systemName: "minus.circle.fill")
-                                .font(.title3).symbolRenderingMode(.palette).foregroundStyle(.white, .red)
+                            Image(systemName: removeSymbol)
+                                .font(.title3).symbolRenderingMode(.palette).foregroundStyle(.white, removeSymbol == "minus.circle.fill" ? .red : .gray)
                                 .padding(10)
-                                .accessibilityLabel("Remove")
+                                .accessibilityHidden(true)
                         }
                     }
                 VStack(alignment: .leading, spacing: 6) {
@@ -182,6 +180,24 @@ struct TVStatus: View {
             }
         }
         .frame(maxWidth: .infinity, minHeight: 400)
+    }
+}
+
+/// A scrolling page whose title goes with it. The system's stays where it is on tvOS, with the content
+/// passing underneath.
+struct TVScrollPage<Content: View>: View {
+    let title: String
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(title).font(.title2).fontWeight(.bold)
+                    .padding(.horizontal, 60).padding(.top, 20)
+                    .accessibilityAddTraits(.isHeader)
+                content.frame(maxWidth: .infinity)
+            }
+        }
     }
 }
 
