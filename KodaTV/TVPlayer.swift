@@ -70,6 +70,12 @@ struct TVPlayerScreen: View {
                 failure = error.localizedDescription
             }
         }
+        .task(id: current.id) {
+            guard model.jumpsOverSponsors else { return }
+            // The control of this video: a queue may have moved on by the time the answer comes.
+            let control = control
+            control.skips = SponsorSkips(await SponsorBlock.segments(for: current.video.id))
+        }
         // The chapters come once the video is playing, so they never hold it up.
         .task(id: stream != nil) {
             guard stream != nil else { return }
@@ -147,6 +153,7 @@ private struct TVPlayerView: UIViewControllerRepresentable {
         private var clock: Any?
         private var ended: Any?
         private var shownChapters: [VideoChapter] = []
+        private var wayBack: Task<Void, Never>?
         weak var controller: AVPlayerViewController?
 
         init(control: TVPlayerControl, onProgress: @escaping (TimeInterval, TimeInterval) -> Void, onFinish: @escaping () -> Void) {
@@ -158,6 +165,7 @@ private struct TVPlayerView: UIViewControllerRepresentable {
         func attach(_ player: AVPlayer, start: TimeInterval) {
             self.player = player
             control.attach(player)
+            control.onSkip = { [weak self] in self?.offerWayBack(to: $0) }
             observer = player.addPeriodicTimeInterval(every: 10) { [weak self] in self?.report() }
             // The Info panel follows the video, and Skim jumps over the gaps, off this clock.
             clock = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.5, preferredTimescale: 600), queue: .main) { [weak self] time in
@@ -199,6 +207,24 @@ private struct TVPlayerView: UIViewControllerRepresentable {
             item.navigationMarkerGroups = [AVNavigationMarkersGroup(title: nil, timedNavigationMarkers: groups)]
         }
 
+        /// A few seconds of the system's own button over the video, as for an intro, that plays the part
+        /// just jumped over after all.
+        private func offerWayBack(to segment: SponsorSegment) {
+            wayBack?.cancel()
+            controller?.contextualActions = [
+                UIAction(title: "Undo Skip", image: UIImage(systemName: "arrow.uturn.backward")) { [weak self] _ in
+                    self?.wayBack?.cancel()
+                    self?.controller?.contextualActions = []
+                    self?.control.seek(to: segment.start)
+                },
+            ]
+            wayBack = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(6))
+                guard !Task.isCancelled else { return }
+                self?.controller?.contextualActions = []
+            }
+        }
+
         /// A sheet over the video, which plays on behind it; the remote's Back closes it.
         func present(_ sheet: some View) {
             guard let controller, controller.presentedViewController == nil else { return }
@@ -216,6 +242,7 @@ private struct TVPlayerView: UIViewControllerRepresentable {
 
         func stop() {
             report()
+            wayBack?.cancel()
             player?.pause()
             if let observer { player?.removeTimeObserver(observer) }
             if let clock { player?.removeTimeObserver(clock) }

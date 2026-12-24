@@ -80,6 +80,8 @@ struct TVThumbnail: View {
 struct TVVideoCard: View {
     let video: Video
     var caption: String?
+    /// Set while a playlist is being edited: selecting the card takes the video out instead of playing it.
+    var remove: (() -> Void)?
     @Environment(TVModel.self) private var model
     /// When a hold last opened the page.
     @State private var heldAt = Date.distantPast
@@ -89,16 +91,29 @@ struct TVVideoCard: View {
             // A hold ends in a release, which the button also takes for a press: once the page is
             // open for it, that must not play the video too.
             guard Date.now.timeIntervalSince(heldAt) > 1.5 else { return }
+            if let remove { return remove() }
             model.playRequest = TVPlayRequest(video: video, start: model.resumePoint(of: video) ?? 0)
         } label: {
             VStack(alignment: .leading, spacing: 10) {
                 TVThumbnail(video: video, fraction: model.fraction(of: video), summary: summaryState)
+                    // Its own height: in a row as high as its first card, the picture would shrink to fit.
+                    .frame(height: TVTheme.cardWidth * 9 / 16)
+                    .overlay(alignment: .topTrailing) {
+                        if remove != nil {
+                            Image(systemName: "minus.circle.fill")
+                                .font(.title3).symbolRenderingMode(.palette).foregroundStyle(.white, .red)
+                                .padding(10)
+                                .accessibilityLabel("Remove")
+                        }
+                    }
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(video.title)
+                    // A space keeps the lines of a text that isn't known, so every card is as high.
+                    Text(video.title.isEmpty ? " " : video.title)
                         .font(.callout).fontWeight(.medium)
                         .lineLimit(2, reservesSpace: true)
                         .multilineTextAlignment(.leading)
-                    Text(caption ?? video.byline)
+                    let line = caption ?? video.byline
+                    Text(line.isEmpty ? " " : line)
                         .font(.caption).foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
@@ -138,7 +153,17 @@ struct TVShelfRow: View {
                 .padding(.vertical, 30).padding(.horizontal, 8)
             }
             .scrollClipDisabled()
+            // As wide as the page, so Down reaches a short row from anywhere above it.
+            .focusSection()
         }
+    }
+}
+
+extension View {
+    /// Attaches dialogs and alerts that keep the system's own colours. They would take the app's cream
+    /// tint, which can't be read on the white the system puts under the focused button.
+    func tvDialogs(@ViewBuilder _ attach: (Color) -> some View) -> some View {
+        background { attach(Color.clear).tint(nil) }
     }
 }
 
@@ -155,6 +180,21 @@ struct TVStatus: View {
             } else {
                 ProgressView()
             }
+        }
+        .frame(maxWidth: .infinity, minHeight: 400)
+    }
+}
+
+/// A page with nothing on it, or nothing left. Its button keeps the focus here: with nothing to focus it
+/// would go to the tabs, where the remote's Back leaves the app.
+struct TVEmptyPage: View {
+    let message: String
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(spacing: 32) {
+            Text(message).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            Button("Go Back") { dismiss() }
         }
         .frame(maxWidth: .infinity, minHeight: 400)
     }

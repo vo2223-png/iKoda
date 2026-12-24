@@ -31,7 +31,11 @@ struct TVHomeView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 20) {
                     if !unfinished.isEmpty { TVShelfRow(title: "Continue Watching", videos: unfinished) }
-                    ForEach(shelves) { TVShelfRow(title: $0.title, videos: $0.videos) }
+                    ForEach(shelves) { shelf in
+                        // Filtered as it is shown, so Not Interested takes a video away at once.
+                        let offered = model.library.offerable(shelf.videos)
+                        if !offered.isEmpty { TVShelfRow(title: shelf.title, videos: offered) }
+                    }
                     if shelves.isEmpty { TVStatus(message: isLoading ? nil : failure) { Task { await load() } } }
                 }
                 .padding(.horizontal, 60)
@@ -45,7 +49,7 @@ struct TVHomeView: View {
         failure = nil
         defer { isLoading = false }
         var queries = Self.subjects.map { (title: $0.0, query: $0.1, seed: String?.none) }
-        if let last = model.library.watched.first {
+        if let last = model.library.watched.first(where: { !$0.title.isEmpty && !model.library.isHidden($0) }) {
             queries.insert((title: "More like \(last.title)", query: "", seed: last.id), at: 0)
         }
         let music = model.music

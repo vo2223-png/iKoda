@@ -133,7 +133,7 @@ final class TVCommentsModel {
         isSending = true
         defer { isSending = false }
         let isReply = parent != nil
-        let posted = await app.commentWrite { music in
+        let posted = await app.asAccount { music in
             if isReply { return try await music.postReply(text, params: params) }
             return try await music.postComment(text, params: params)
         }
@@ -160,7 +160,7 @@ final class TVCommentsModel {
         guard let action = comment.isLiked ? comment.unlikeAction : comment.likeAction else { return }
         // Shown at once, taken back if the account refuses it.
         update(comment.id) { $0.isLiked.toggle() }
-        let sent = await app.commentWrite { music in
+        let sent = await app.asAccount { music in
             try await music.performCommentAction(action)
             return true
         }
@@ -171,7 +171,7 @@ final class TVCommentsModel {
         guard let action = comment.deleteAction, !isSending else { return }
         isSending = true
         defer { isSending = false }
-        let sent = await app.commentWrite { music in
+        let sent = await app.asAccount { music in
             try await music.performCommentAction(action)
             return true
         }
@@ -318,27 +318,31 @@ struct TVCommentsSection: View {
         .frame(maxWidth: 1400, alignment: .leading)
         .task { await model.loadIfNeeded() }
         .onDisappear { model.stop() }
-        .confirmationDialog(acting?.author ?? "", isPresented: Binding(get: { acting != nil }, set: { if !$0 { acting = nil } }),
-                            titleVisibility: .visible, presenting: acting) { comment in
-            actions(for: comment)
-        } message: { comment in
-            Text(comment.text).lineLimit(4)
-        }
-        .confirmationDialog("Sort Comments", isPresented: $sorting, titleVisibility: .visible) {
-            ForEach(model.sorts) { sort in
-                Button(sort.isSelected ? "\(sort.title) ✓" : sort.title) { Task { await model.sort(by: sort) } }
+        .tvDialogs {
+            $0.confirmationDialog(acting?.author ?? "", isPresented: Binding(get: { acting != nil }, set: { if !$0 { acting = nil } }),
+                                  titleVisibility: .visible, presenting: acting) { comment in
+                actions(for: comment)
+            } message: { comment in
+                Text(comment.text).lineLimit(4)
             }
-            Button("Cancel", role: .cancel) {}
+            .confirmationDialog("Sort Comments", isPresented: $sorting, titleVisibility: .visible) {
+                ForEach(model.sorts) { sort in
+                    Button(sort.isSelected ? "\(sort.title) ✓" : sort.title) { Task { await model.sort(by: sort) } }
+                }
+                Button("Cancel", role: .cancel) {}
+            }
         }
         .sheet(item: $composing) { composition in
             TVComposeView(parent: composition.parent) { text in
                 await model.post(text, replyingTo: composition.parent)
             }
         }
-        .alert("Comments", isPresented: Binding(get: { model.failure != nil }, set: { if !$0 { model.failure = nil } })) {
-            Button("OK") {}
-        } message: {
-            Text(model.failure ?? "")
+        .tvDialogs {
+            $0.alert("Comments", isPresented: Binding(get: { model.failure != nil }, set: { if !$0 { model.failure = nil } })) {
+                Button("OK") {}
+            } message: {
+                Text(model.failure ?? "")
+            }
         }
     }
 

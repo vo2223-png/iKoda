@@ -40,7 +40,13 @@ final class TVModel {
     /// The video on the whole screen, if any. Selecting a card plays it from where it was left.
     var playRequest: TVPlayRequest?
     /// The video whose page (summary, main points, transcript) is open, if any.
-    var pageVideo: Video?
+    var pageVideo: Video? { didSet { pageScreen = nil } }
+    /// The transcript, channel or list open over that page.
+    var pageScreen: TVPageScreen?
+
+    /// What is on top, which is where the player has to open from.
+    enum Layer { case tabs, page, pageScreen }
+    var topLayer: Layer { pageVideo == nil ? .tabs : pageScreen == nil ? .page : .pageScreen }
     /// The secrets of the iPhones paired with this Apple TV, which let them start a video here (`TVLink`).
     private(set) var links: [Data] = TVModel.loadLinks()
     /// The videos a summary is being written for, so a card or page can show it and not start a second.
@@ -66,6 +72,10 @@ final class TVModel {
     var detail: DigestDetail {
         didSet { defaults.set(detail.rawValue, forKey: "tv.detail") }
     }
+    /// Whether the player jumps over sponsored parts; `skipsSponsors` is about summaries and Skim.
+    var jumpsOverSponsors: Bool {
+        didSet { defaults.set(jumpsOverSponsors, forKey: "tv.jumpsOverSponsors") }
+    }
     var skipsSponsors: Bool {
         didSet { defaults.set(skipsSponsors, forKey: "tv.skipsSponsors") }
     }
@@ -77,7 +87,9 @@ final class TVModel {
     /// The listener's own say for a video, by id (true keeps it out), for as long as the app runs.
     private(set) var historyChoices: [String: Bool] = [:]
     /// The subscriptions of the profile they were read for.
-    private(set) var subscriptions: (profile: UUID, channels: [ChannelRef])?
+    var subscriptions: (profile: UUID, channels: [ChannelRef])?
+    /// What the active profile did on its account from here (`TVAccountActions.swift`).
+    var accountChanges = TVAccountChanges()
     /// Videos this run added to the history, so keeping one out afterwards takes it back.
     @ObservationIgnored private var addedToHistory: Set<String> = []
     /// Whether this Apple TV keeps the active profile level with the listener's other devices through
@@ -130,6 +142,7 @@ final class TVModel {
         providerChoice = defaults.string(forKey: "tv.provider").flatMap(AIProvider.init(rawValue:))
         detail = defaults.string(forKey: "tv.detail").flatMap(DigestDetail.init(rawValue:)) ?? .standard
         skipsSponsors = defaults.object(forKey: "tv.skipsSponsors") as? Bool ?? true
+        jumpsOverSponsors = defaults.object(forKey: "tv.jumpsOverSponsors") as? Bool ?? true
         recordsOnlySubscribed = defaults.object(forKey: "tv.subscribedOnly") as? Bool ?? true
         for provider in AIProvider.allCases where provider.isCloud {
             if let name = defaults.string(forKey: "tv.model." + provider.rawValue) { chosenModels[provider] = name }
@@ -162,6 +175,7 @@ final class TVModel {
         library.open(directory: roster.folder(for: id))
         digests = VideoDigestStore.load(in: roster.folder(for: id))
         roster.setActive(id)
+        accountChanges = TVAccountChanges()
         streams = [:]
         if syncsWithICloud { Task { await syncOnce() } }
         Task {
@@ -334,7 +348,7 @@ final class TVModel {
 
     /// Files a video that started playing, unless it is kept out.
     func startedWatching(_ video: Video) async {
-        await loadSubscriptions()
+        if recordsOnlySubscribed { await loadSubscriptions() }
         guard !isKeptOut(video) else { return }
         addToHistory(video)
         touch()
@@ -348,7 +362,7 @@ final class TVModel {
     /// The signed-in profile's channels, once per profile; signed out or unread, everything is recorded.
     func loadSubscriptions() async {
         let profile = roster.active
-        guard recordsOnlySubscribed, profile.isSignedIn, !profile.isExpired, subscriptions?.profile != profile.id,
+        guard profile.isSignedIn, !profile.isExpired, subscriptions?.profile != profile.id,
               let channels = try? await music.subscribedChannels(), roster.activeID == profile.id else { return }
         subscriptions = (profile.id, channels)
     }
@@ -460,11 +474,12 @@ final class TVModel {
         return CloudReader(provider: provider, model: model, key: key, cloud: cloud)
     }
 
-    /// Something the account does to a comment. Nil signed out, or when YouTube refuses it; an
-    /// answer of "signed out" marks the sign-in as ended.
-    func commentWrite<T: Sendable>(_ write: @escaping @Sendable (YouTubeMusic) async throws -> T) async -> T? {
+    /// Something the active profile's account does or is asked. Nil signed out, or when YouTube refuses
+    /// it; an answer of "signed out" marks the sign-in as ended.
+    func asAccount<T: Sendable>(_ write: @escaping @Sendable (YouTubeMusic) async throws -> T) async -> T? {
         let profile = roster.active
-        guard profile.isSignedIn, !profile.isExpired else { return nil }
+        // Requests are signed as the session that is active, which follows a change of profile a moment later.
+        guard profile.isSignedIn, !profile.isExpired, await music.accounts.active?.profileID == profile.id else { return nil }
         do {
             return try await write(music)
         } catch MusicError.signedOut {
@@ -526,9 +541,8 @@ final class TVModel {
     }
 
     static func sponsorTimes(of videoId: String) async -> [ClosedRange<TimeInterval>] {
-        let skipped: Set<SponsorSegment.Category> = [.sponsor, .selfpromo, .interaction]
-        return await SponsorBlock.segments(for: videoId)
-            .filter { skipped.contains($0.category) && $0.end >= $0.start }
+        await SponsorBlock.segments(for: videoId)
+            .filter { SponsorSegment.Category.skipped.contains($0.category) && $0.end >= $0.start }
             .map { $0.start...$0.end }
     }
 }

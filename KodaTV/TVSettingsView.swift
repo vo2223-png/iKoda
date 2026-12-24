@@ -43,7 +43,20 @@ struct TVSettingsView: View {
                     Text("Summaries")
                 } footer: {
                     if let provider = model.activeProvider {
-                        Text("A video's transcript is sent to \(provider.host ?? provider.title) when you summarize it, and only then.")
+                        Text("A video's transcript is sent to \(provider.host ?? provider.title) when you summarize it, and only then.").foregroundStyle(.secondary)
+                    }
+                }
+                Section {
+                    Toggle("Skip Sponsors", isOn: $model.jumpsOverSponsors)
+                } header: {
+                    Text("Playback")
+                } footer: {
+                    Text("Jumps over sponsors, self-promotion and subscribe reminders as a video plays, where SponsorBlock's volunteers marked them. Each part is skipped once, so going back to it plays it. SponsorBlock is sent only the first four characters of a scrambled video ID.").foregroundStyle(.secondary)
+                }
+                Section("Suggestions") {
+                    let hidden = model.library.notInterested
+                    NavigationLink { TVHiddenView() } label: {
+                        LabeledContent("Not Interested", value: "\(hidden.channels.count + hidden.videos.count)")
                     }
                 }
                 Section {
@@ -51,14 +64,14 @@ struct TVSettingsView: View {
                 } header: {
                     Text("Watch History")
                 } footer: {
-                    Text("With a YouTube account signed in, videos from channels you don't subscribe to stay out of your history. Keep Out of History, in the player and on a video's page, decides for one video.")
+                    Text("With a YouTube account signed in, videos from channels you don't subscribe to stay out of your history. Keep Out of History, in the player and on a video's page, decides for one video.").foregroundStyle(.secondary)
                 }
                 Section {
                     NavigationLink("Pair with iPhone") { TVPairView() }
                 } header: {
                     Text("Your Library")
                 } footer: {
-                    Text("Copies the profiles you choose, with their libraries, summaries and AI keys, from your iPhone over your Wi-Fi. A profile's YouTube sign-in comes only if you turn it on there.")
+                    Text("Copies the profiles you choose, with their libraries, summaries and AI keys, from your iPhone over your Wi-Fi. A profile's YouTube sign-in comes only if you turn it on there.").foregroundStyle(.secondary)
                 }
                 Section {
                     Toggle("Sync with iCloud", isOn: $model.syncsWithICloud)
@@ -66,7 +79,7 @@ struct TVSettingsView: View {
                 } header: {
                     Text("iCloud")
                 } footer: {
-                    Text("Keeps this profile level with your iPhone, iPad and Mac, with no pairing: history, watched videos and where you left them, saved moments, and the summaries. Removing something on one removes it on the others. Turn on Sync with iCloud for the profile on the iPhone too. Updates arrive when the app is open, and every few minutes.")
+                    Text("Keeps this profile level with your iPhone, iPad and Mac, with no pairing: history, watched videos and where you left them, saved moments, and the summaries. Removing something on one removes it on the others. Turn on Sync with iCloud for the profile on the iPhone too. Updates arrive when the app is open, and every few minutes.").foregroundStyle(.secondary)
                 }
                 Section("This Apple TV") {
                     Text("History, summaries and saved moments are kept on this Apple TV, and tvOS may clear them when space runs low. Pairing again brings them back from your iPhone. YouTube sign-ins are kept in the Keychain.")

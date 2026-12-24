@@ -1,6 +1,30 @@
 import KodaCore
 import SwiftUI
 
+/// A screen opened from a video's page. It covers the page rather than being pushed on it: Back would
+/// close the page with everything pushed there, and it can't be caught inside a cover.
+enum TVPageScreen: Hashable, Identifiable {
+    case transcript(Video), ask(Video), save(Video), channel(ChannelRef, id: String)
+
+    var id: Self { self }
+}
+
+struct TVPageScreenView: View {
+    let screen: TVPageScreen
+
+    var body: some View {
+        NavigationStack {
+            switch screen {
+            case .transcript(let video): TVTranscriptView(video: video)
+            case .ask(let video): TVAskView(video: video)
+            case .save(let video): TVSaveView(video: video)
+            case .channel(let channel, let id): TVChannelPage(channel: channel, id: id)
+            }
+        }
+        .background(TVTheme.page.ignoresSafeArea())
+    }
+}
+
 /// A video's page: play it, read what it says (summary, main points, transcript), and Up Next.
 struct TVVideoPage: View {
     let video: Video
@@ -12,6 +36,16 @@ struct TVVideoPage: View {
 
     private var digest: VideoDigest? { model.digests[video.id] }
     private var isSummarizing: Bool { model.summarizing.contains(video.id) }
+
+    /// Who it is from, with the picture and id the page knows where the card didn't.
+    private var channel: ChannelRef? { page?.video.channel ?? video.channel }
+
+    /// The video as it is saved to a playlist or hidden: the card's own, or the page's where a link opened it by id alone.
+    private var known: Video {
+        var known = video.title.isEmpty ? page?.video ?? video : video
+        if known.channel == nil { known.channel = page?.video.channel }
+        return known
+    }
 
     /// The channel from the card it was opened from, the count and date from the page's own details.
     private var byline: String {
@@ -28,14 +62,14 @@ struct TVVideoPage: View {
                 header
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .focusSection()
+                account
                 summary
                 if let comments, let token = page?.commentsToken {
                     TVCommentsSection(model: comments, count: page?.commentCount)
                         .id(token)
                 }
-                if let related = page?.related.videos, !related.isEmpty {
-                    TVShelfRow(title: "Up Next", videos: related)
-                }
+                let related = model.library.offerable(page?.related.videos ?? [])
+                if !related.isEmpty { TVShelfRow(title: "Up Next", videos: related) }
             }
             .padding(.horizontal, 60).padding(.vertical, 30)
         }
@@ -72,14 +106,10 @@ struct TVVideoPage: View {
                         Button { model.playRequest = TVPlayRequest(video: video) } label: { Label("Play", systemImage: "play.fill") }
                             .focused($primaryFocused)
                     }
-                    NavigationLink {
-                        TVTranscriptView(video: video)
-                    } label: {
+                    Button { model.pageScreen = .transcript(video) } label: {
                         Label("Transcript", systemImage: "text.alignleft").lineLimit(1).fixedSize()
                     }
-                    NavigationLink {
-                        TVAskView(video: video)
-                    } label: {
+                    Button { model.pageScreen = .ask(video) } label: {
                         Label("Ask", systemImage: "sparkles").lineLimit(1).fixedSize()
                     }
                 }
@@ -89,13 +119,35 @@ struct TVVideoPage: View {
                 .focusSection()
                 // Its own row: the first one is full.
                 let keptOut = model.isKeptOut(video)
-                Button { model.setKeptOut(!keptOut, video) } label: {
-                    Label(keptOut ? "Not in History" : "Keep Out of History", systemImage: keptOut ? "eye.slash.fill" : "eye.slash")
-                        .lineLimit(1).fixedSize()
+                HStack(spacing: 20) {
+                    Button { model.setKeptOut(!keptOut, video) } label: {
+                        Label(keptOut ? "Not in History" : "Keep Out of History", systemImage: keptOut ? "eye.slash.fill" : "eye.slash")
+                            .lineLimit(1).fixedSize()
+                    }
+                    TVNotInterestedButton(video: known)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .focusSection()
             }
+        }
+    }
+
+    /// The channel and what the account does with the video: Subscribe, Like, Save.
+    @ViewBuilder private var account: some View {
+        let canSave = model.hasAccount || !model.library.videoPlaylists.isEmpty
+        if channel?.id != nil || canSave {
+            HStack(spacing: 24) {
+                if let channel, let id = channel.id {
+                    TVChannelLink(channel: channel, id: id, subscribers: page?.subscribers)
+                    TVSubscribeButton(channel: channel, pageSubscribed: page?.isSubscribed)
+                }
+                if let page { TVLikeButton(video: video, page: page) }
+                if canSave {
+                    Button { model.pageScreen = .save(known) } label: { Label("Save", systemImage: "bookmark").lineLimit(1).fixedSize() }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .focusSection()
         }
     }
 

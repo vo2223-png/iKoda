@@ -3,7 +3,8 @@ import KodaCore
 import Observation
 
 /// What the player's Info panel sees and does: where the video is, jumping to a time, pausing, and
-/// skimming, which plays only the passages of a `SkimPlan` and jumps over what lies between.
+/// skimming, which plays only the passages of a `SkimPlan` and jumps over what lies between. It also
+/// jumps over the sponsored parts it is given.
 @MainActor
 @Observable
 final class TVPlayerControl {
@@ -12,6 +13,10 @@ final class TVPlayerControl {
     private(set) var plan: SkimPlan?
     /// Observed, so the words start and stop filling with the video; the clock also ticks as it plays or pauses.
     private(set) var isPlaying = false
+    /// The sponsored parts to jump over, once they are known.
+    @ObservationIgnored var skips = SponsorSkips()
+    /// Told of each part jumped over, so the player can offer the way back.
+    @ObservationIgnored var onSkip: ((SponsorSegment) -> Void)?
     @ObservationIgnored private weak var player: AVPlayer?
     /// A jump is under way, so the next ticks, which still show the old time, don't start another.
     @ObservationIgnored private var jumping = false
@@ -32,15 +37,27 @@ final class TVPlayerControl {
         let playing = (player?.rate ?? 0) != 0
         if isPlaying != playing { isPlaying = playing }
         if let known, known.isFinite, known > 0 { duration = known }
-        guard let plan, !jumping else { return }
+        guard !jumping else { return }
+        if playing, let segment = skips.leave(at: time) {
+            jump(to: segment.end)
+            onSkip?(segment)
+            return
+        }
+        guard let plan else { return }
         switch plan.step(at: time) {
         case .play: break
-        case .jump(let target): seek(to: target)
+        case .jump(let target): jump(to: target)
         case .finished: self.plan = nil
         }
     }
 
+    /// Goes where the viewer chose, a sponsored part included.
     func seek(to seconds: TimeInterval) {
+        skips.allow(at: seconds)
+        jump(to: seconds)
+    }
+
+    private func jump(to seconds: TimeInterval) {
         guard let player else { return }
         jumping = true
         time = seconds

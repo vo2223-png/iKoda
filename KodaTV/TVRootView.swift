@@ -17,7 +17,7 @@ struct TVRootView: View {
             Tab("Settings", systemImage: "gearshape") { TVSettingsView() }
         }
         .background(TVTheme.page.ignoresSafeArea())
-        .tvPlayer(inPage: false)
+        .tvPlayer(on: .tabs)
         .task {
             let receiver = TVReceiver(model: model)
             self.receiver = receiver
@@ -32,15 +32,19 @@ struct TVRootView: View {
         .onChange(of: model.links) { receiver?.refresh(active: scenePhase == .active) }
         .onOpenURL { model.open($0) }
         .fullScreenCover(item: Bindable(model).pageVideo) { video in
-            NavigationStack { TVVideoPage(video: video).id(video.id) }
+            NavigationStack { TVVideoPage(video: video) }
+                .id(video.id)
                 .background(TVTheme.page.ignoresSafeArea())
-                .tvPlayer(inPage: true)
+                .tvPlayer(on: .page)
+                .fullScreenCover(item: Bindable(model).pageScreen) { TVPageScreenView(screen: $0).tvPlayer(on: .pageScreen) }
         }
-        .alert("Couldn't Summarize", isPresented: Binding(get: { model.summaryNotice != nil }, set: { if !$0 { model.summaryNotice = nil } }),
-               presenting: model.summaryNotice) { _ in
-            Button("OK") {}
-        } message: { notice in
-            Text("\(notice.title)\n\n\(notice.message)")
+        .tvDialogs {
+            $0.alert("Couldn't Summarize", isPresented: Binding(get: { model.summaryNotice != nil }, set: { if !$0 { model.summaryNotice = nil } }),
+                     presenting: model.summaryNotice) { _ in
+                Button("OK") {}
+            } message: { notice in
+                Text("\(notice.title)\n\n\(notice.message)")
+            }
         }
     }
 }

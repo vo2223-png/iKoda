@@ -14,6 +14,13 @@ struct TVLibraryView: View {
         var watchLater: [Video] = []
         var liked: [Video] = []
         var playlists: [VideoPlaylistSummary] = []
+        var profile: UUID?
+    }
+
+    /// Read again for another profile, and after a change made here.
+    private struct Reading: Hashable {
+        let profile: UUID
+        let edits: Int
     }
 
     var body: some View {
@@ -55,7 +62,7 @@ struct TVLibraryView: View {
             .fullScreenCover(isPresented: $isAmbient) { TVAmbientView(items: ambientItems) }
         }
         .task(id: model.digests.count) { summarized = await model.summarizedVideos() }
-        .task(id: model.roster.activeID) { await loadAccount() }
+        .task(id: Reading(profile: model.roster.activeID, edits: model.accountChanges.edits)) { await loadAccount() }
     }
 
     /// What the ambient screen shows: the moments saved and the main points of the summaries kept.
@@ -72,13 +79,15 @@ struct TVLibraryView: View {
     }
 
     private func loadAccount() async {
-        account = Account()
+        let profile = model.roster.activeID
+        // What was read stays up while the same profile's is read again.
+        if account.profile != profile { account = Account() }
         guard model.hasAccount else { return }
         let music = model.music
-        async let later = try? await music.videoPlaylist("WL").videos.videos
+        async let later = model.loadWatchLater()
         async let liked = try? await music.videoPlaylist("LL").videos.videos
         async let playlists = try? await music.savedPlaylists()
-        let found = Account(watchLater: await later ?? [], liked: await liked ?? [], playlists: await playlists ?? [])
+        let found = Account(watchLater: await later ?? [], liked: await liked ?? [], playlists: await playlists ?? [], profile: profile)
         guard !Task.isCancelled else { return }
         account = found
     }
@@ -106,6 +115,7 @@ struct TVLibraryView: View {
                 .padding(.vertical, 30).padding(.horizontal, 8)
             }
             .scrollClipDisabled()
+            .focusSection()
         }
     }
 
@@ -131,6 +141,7 @@ struct TVLibraryView: View {
                 .padding(.vertical, 30).padding(.horizontal, 8)
             }
             .scrollClipDisabled()
+            .focusSection()
         }
     }
 
@@ -165,22 +176,18 @@ struct TVPlaylistPage: View {
     @State private var videos: [Video] = []
     @State private var failure: String?
     @State private var isLoading = true
-
-    private let columns = Array(repeating: GridItem(.fixed(TVTheme.cardWidth), spacing: 40, alignment: .top), count: 4)
+    @State private var refused = false
 
     var body: some View {
         ScrollView {
             if videos.isEmpty {
                 TVStatus(message: isLoading ? nil : failure ?? "This playlist has no videos.") { Task { await load() } }
             } else {
-                TVPlayAllButton(videos: videos)
-                LazyVGrid(columns: columns, alignment: .leading, spacing: 40) {
-                    ForEach(videos) { TVVideoCard(video: $0) }
-                }
-                .padding(.horizontal, 60).padding(.vertical, 30)
+                TVPlaylistGrid(videos: videos, remove: remove)
             }
         }
         .navigationTitle(playlist.title)
+        .accountFailure($refused, "Only playlists you made yourself can be changed. If this one is yours, check your connection and try again.")
         .task { await load() }
     }
 
@@ -194,14 +201,23 @@ struct TVPlaylistPage: View {
             failure = error.localizedDescription
         }
     }
+
+    /// Off the page at once, and back in its place if YouTube refuses.
+    private func remove(_ video: Video) {
+        guard let index = videos.firstIndex(where: { $0.id == video.id }) else { return }
+        videos.remove(at: index)
+        Task {
+            guard await !model.setVideo(video, inPlaylist: playlist.id, false) else { return }
+            videos.insert(video, at: min(index, videos.count))
+            refused = true
+        }
+    }
 }
 
-/// A playlist made in Koda: its videos, with Play All.
+/// A playlist made in Koda.
 struct TVKodaPlaylistPage: View {
     let playlist: VideoPlaylist
     @Environment(TVModel.self) private var model
-
-    private let columns = Array(repeating: GridItem(.fixed(TVTheme.cardWidth), spacing: 40, alignment: .top), count: 4)
 
     /// The playlist as it is now, so a sync that changes it shows here.
     private var videos: [Video] { model.library.videoPlaylist(playlist.id)?.videos ?? playlist.videos }
@@ -209,31 +225,53 @@ struct TVKodaPlaylistPage: View {
     var body: some View {
         ScrollView {
             if videos.isEmpty {
-                TVStatus(message: "This playlist has no videos.")
+                TVEmptyPage(message: "This playlist has no videos.")
             } else {
-                TVPlayAllButton(videos: videos)
-                LazyVGrid(columns: columns, alignment: .leading, spacing: 40) {
-                    ForEach(videos) { TVVideoCard(video: $0) }
-                }
-                .padding(.horizontal, 60).padding(.vertical, 30)
+                TVPlaylistGrid(videos: videos) { model.library.remove(videoId: $0.id, fromVideoPlaylist: playlist.id) }
             }
         }
         .navigationTitle(playlist.name)
     }
 }
 
-/// Starts a playlist from its first video; each video that ends is followed by the next.
-struct TVPlayAllButton: View {
+/// A playlist's videos: Play All starts from the first, each followed by the next, and Remove Videos
+/// turns selecting a card into taking it out.
+private struct TVPlaylistGrid: View {
     let videos: [Video]
+    let remove: (Video) -> Void
     @Environment(TVModel.self) private var model
+    @State private var isEditing = false
+    @FocusState private var focused: String?
+
+    private let columns = Array(repeating: GridItem(.fixed(TVTheme.cardWidth), spacing: 40, alignment: .top), count: 4)
 
     var body: some View {
-        HStack {
-            Button { model.playRequest = TVPlayRequest(playlist: videos) } label: {
-                Label("Play All", systemImage: "play.fill")
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 24) {
+                Button { model.playRequest = TVPlayRequest(playlist: videos) } label: { Label("Play All", systemImage: "play.fill") }
+                Button { isEditing.toggle() } label: {
+                    Label(isEditing ? "Done" : "Remove Videos", systemImage: isEditing ? "checkmark" : "minus.circle").lineLimit(1).fixedSize()
+                }
+                if isEditing { Text("Select a video to take it out.").font(.callout).foregroundStyle(.secondary) }
+                Spacer()
             }
-            Spacer()
+            .padding(.horizontal, 60).padding(.top, 20)
+            .focusSection()
+            LazyVGrid(columns: columns, alignment: .leading, spacing: 40) {
+                ForEach(videos) { video in
+                    TVVideoCard(video: video, remove: isEditing ? { takeOut(video) } : nil)
+                        .focused($focused, equals: video.id)
+                }
+            }
+            .padding(.horizontal, 60).padding(.vertical, 30)
         }
-        .padding(.horizontal, 60).padding(.top, 20)
+    }
+
+    /// The focus goes to the card that takes its place, or nothing would have it.
+    private func takeOut(_ video: Video) {
+        let index = videos.firstIndex { $0.id == video.id } ?? 0
+        let rest = videos.filter { $0.id != video.id }
+        remove(video)
+        focused = rest.isEmpty ? nil : rest[min(index, rest.count - 1)].id
     }
 }

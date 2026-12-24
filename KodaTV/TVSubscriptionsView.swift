@@ -1,7 +1,7 @@
 import KodaCore
 import SwiftUI
 
-/// The newest videos from the channels the active profile's YouTube account follows.
+/// The channels the active profile's YouTube account follows, and their newest videos.
 struct TVSubscriptionsView: View {
     @Environment(TVModel.self) private var model
     @State private var videos: [Video] = []
@@ -13,6 +13,9 @@ struct TVSubscriptionsView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
+                if let kept = model.subscriptions, kept.profile == model.roster.activeID, !kept.channels.isEmpty {
+                    TVChannelStrip(channels: kept.channels, feed: videos).padding(.horizontal, 60)
+                }
                 if videos.isEmpty {
                     TVStatus(message: isLoading ? nil : failure ?? "No new videos from your subscriptions.") { Task { await load() } }
                 } else {
@@ -24,6 +27,7 @@ struct TVSubscriptionsView: View {
             }
         }
         .task(id: model.roster.activeID) { await load() }
+        .task(id: model.roster.activeID) { await model.loadSubscriptions() }
     }
 
     private func load() async {
