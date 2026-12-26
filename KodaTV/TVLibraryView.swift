@@ -124,14 +124,9 @@ struct TVLibraryView: View {
                 LazyHStack(alignment: .top, spacing: 40) {
                     ForEach(model.library.videoPlaylists) { playlist in
                         NavigationLink(value: playlist) {
-                            VStack(alignment: .leading, spacing: 8) {
-                                Image(systemName: "rectangle.stack.fill").font(.tv(.title2)).foregroundStyle(.secondary)
-                                Text(playlist.name).font(.tv(.callout)).fontWeight(.medium).lineLimit(2, reservesSpace: true)
-                                    .multilineTextAlignment(.leading)
-                                Text(playlist.videos.count == 1 ? "1 video" : "\(playlist.videos.count) videos").font(.tv(.caption)).foregroundStyle(.secondary)
-                            }
-                            .padding(24)
-                            .frame(width: TVTheme.cardWidth, alignment: .leading)
+                            TVPlaylistLabel(title: playlist.name,
+                                            count: playlist.videos.count == 1 ? "1 video" : "\(playlist.videos.count) videos",
+                                            picture: playlist.videos.first?.thumbnailURL)
                         }
                         .buttonStyle(.card)
                     }

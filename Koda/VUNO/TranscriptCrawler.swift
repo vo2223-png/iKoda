@@ -32,7 +32,7 @@ final class TranscriptCrawler {
     }
 
     /// Most videos read in a day, and the pause between two, in seconds.
-    static let dailyShare = 300
+    static let dailyShare = 50
     static let pause = 6.0...12.0
     /// Pages of a playlist walked (100 videos each).
     private static let playlistPages = 10
@@ -219,7 +219,7 @@ final class TranscriptCrawler {
 }
 
 extension TranscriptCrawler {
-    /// "Read 300 videos today. About 940 to go. Resting until tomorrow at 18:52."
+    /// "Read 50 videos today. About 940 to go. Resting until tomorrow at 18:52."
     fileprivate func resting(until date: Date, reason: Reason) -> String {
         let when = Self.dayAndTime(date)
         let left = defaults.integer(forKey: Keys.restLeft)

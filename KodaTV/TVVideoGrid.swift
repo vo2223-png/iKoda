@@ -90,13 +90,36 @@ struct TVPlaylistRow: View {
     }
 
     private func label(_ playlist: VideoPlaylistSummary) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Image(systemName: "play.square.stack").font(.tv(.title2)).foregroundStyle(.secondary)
-            Text(playlist.title).font(.tv(.callout)).fontWeight(.medium).lineLimit(2, reservesSpace: true)
-                .multilineTextAlignment(.leading)
-            Text(playlist.count ?? " ").font(.tv(.caption)).foregroundStyle(.secondary)
+        TVPlaylistLabel(title: playlist.title, count: playlist.count, picture: playlist.thumbnail?.url)
+    }
+}
+
+/// A playlist's card: its picture, name and how many videos it holds.
+struct TVPlaylistLabel: View {
+    let title: String
+    let count: String?
+    let picture: URL?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Color.white.opacity(0.08)
+                // Sized outright: left to fit, a row can offer less height and narrow the picture.
+                .frame(width: TVTheme.cardWidth, height: TVTheme.cardWidth * 9 / 16)
+                .overlay {
+                    // The icon stands in while the picture loads, and for a playlist with none.
+                    AsyncImage(url: picture) { $0.resizable().scaledToFill() } placeholder: {
+                        Image(systemName: "play.square.stack").font(.tv(.title2)).foregroundStyle(.secondary)
+                    }
+                }
+                .clipShape(.rect(cornerRadius: 12, style: .continuous))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(title).font(.tv(.callout)).fontWeight(.medium).lineLimit(2, reservesSpace: true)
+                    .multilineTextAlignment(.leading)
+                Text(count ?? " ").font(.tv(.caption)).foregroundStyle(.secondary)
+            }
+            .padding(20)
         }
-        .padding(24)
         .frame(width: TVTheme.cardWidth, alignment: .leading)
     }
 }

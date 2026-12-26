@@ -31,6 +31,9 @@ struct TVPlayerScreen: View {
     /// The page's channel, for a video whose card didn't say or had no id to open.
     @State private var pageChannel: ChannelRef?
     @State private var failure: String?
+    /// The YouTube app was asked for and isn't there.
+    @State private var youTubeMissing = false
+    @Environment(\.openURL) private var openURL
     /// What YouTube would play next, for when nothing is queued.
     @State private var suggested: Video?
     /// What the Info panel sees of the player; a new one for each video.
@@ -70,7 +73,7 @@ struct TVPlayerScreen: View {
                 .id(current.id)
                 .ignoresSafeArea()
             } else if let failure {
-                TVStatus(message: failure)
+                refused(failure)
             } else {
                 ProgressView()
             }
@@ -123,8 +126,27 @@ struct TVPlayerScreen: View {
         return model.autoplaysVideos ? suggested : nil
     }
 
-    private func play(_ next: Video, then queue: [Video]) {
-        var request = TVPlayRequest(video: next)
+    /// A video that won't play: ask again, or hand it to Apple TV's YouTube app.
+    private func refused(_ message: String) -> some View {
+        VStack(spacing: 40) {
+            Text(youTubeMissing ? "The YouTube app couldn't be opened. Install it from the App Store on this Apple TV." : message)
+                .font(.tv(.callout)).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            HStack(spacing: 40) {
+                Button("Try Again", systemImage: "arrow.clockwise") {
+                    play(current.video, then: current.queue, start: current.start)
+                }
+                Button("Open in YouTube", systemImage: "arrow.up.forward.app") {
+                    guard let url = URL(string: "youtube://www.youtube.com/watch?v=\(current.video.id)") else { return }
+                    openURL(url) { opened in youTubeMissing = !opened }
+                }
+            }
+        }
+        .padding(.horizontal, 120)
+    }
+
+    private func play(_ next: Video, then queue: [Video], start: TimeInterval = 0) {
+        var request = TVPlayRequest(video: next, start: start)
+        youTubeMissing = false
         request.queue = queue
         stream = nil
         chapters = []

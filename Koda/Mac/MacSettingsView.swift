@@ -559,7 +559,7 @@ private struct MacPlaybackPane: View {
                 MacSettingsToggle(title: "Videos in Spotlight", detail: "Find videos Koda has read, and the moments you saved, by what was said. Stays on this Mac.",
                                   isOn: $settings.spotlightVideos)
                 MacSettingsToggle(title: "Search inside saved videos",
-                                  detail: "\(app.transcriptCrawler.summary) Reads the captions of history, Watch Later and Liked Videos slowly, at most 300 a day.",
+                                  detail: "\(app.transcriptCrawler.summary) Reads the captions of history, Watch Later and Liked Videos slowly, at most 50 a day.",
                                   isOn: app.transcriptCrawler.switchBinding(app))
                 if Platform.isMac {
                     MacSettingsToggle(title: "Preview on hover", detail: "Resting the pointer on a video plays it in its thumbnail, muted.",
