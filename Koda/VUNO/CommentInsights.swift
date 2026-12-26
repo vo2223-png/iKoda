@@ -75,6 +75,7 @@ struct CommentInsightsCard: View {
     let model: CommentInsightsModel
     let comments: [VideoComment]
     @Environment(AppModel.self) private var app
+    @State private var confirming = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -121,6 +122,12 @@ struct CommentInsightsCard: View {
             .buttonStyle(.plain)
             .glassEffect(.regular.tint(.accentColor.opacity(0.25)).interactive(), in: .capsule)
             .disabled(comments.isEmpty || isReading)
+            // A stray tap while scrolling must not be enough to send the comments off the device.
+            .confirmationDialog("Send Comments to \(provider.title)?", isPresented: $confirming, titleVisibility: .visible) {
+                Button("Send", action: send)
+            } message: {
+                Text("The comments under this video leave your device.")
+            }
             AIProviderMenu(style: .icon)
                 .disabled(isReading)
             Text(provider.isCloud ? "Sent to \(provider.title)" : "On this device")
@@ -187,6 +194,10 @@ struct CommentInsightsCard: View {
     }
 
     private func ask() {
+        if app.settings.aiProvider.isCloud { confirming = true } else { send() }
+    }
+
+    private func send() {
         let provider = app.settings.aiProvider
         let name = app.settings.aiModel(for: provider)
         model.read(comments) { try app.ai.reader(for: provider, model: name) }

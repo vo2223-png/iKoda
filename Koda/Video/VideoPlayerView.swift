@@ -19,6 +19,18 @@ import UIKit
 /// and down to leave it; inline on the iPhone a swipe down hands the video to the mini player.
 /// In full screen the left half sets the brightness and a pinch fills the screen. The Mac has
 /// YouTube's keys instead, and a double-click for full screen.
+/// A channel's name that opens the channel, leaving the player with it.
+@MainActor @ViewBuilder
+private func channelLink(_ channel: ChannelRef, app: AppModel, _ label: some View) -> some View {
+    if let id = channel.id {
+        Button { app.open(.channel(id: id, name: channel.name)) } label: { label }
+            .buttonStyle(.plain)
+            .accessibilityHint("Opens the channel")
+    } else {
+        label
+    }
+}
+
 struct VideoPlayerView: View {
     let playback: VideoPlayback
     /// The page's video, drawn as its frame until it's the one playing.
@@ -213,8 +225,8 @@ struct VideoPlayerView: View {
             ControlButton(systemImage: "xmark", label: "Exit Full Screen") { playback.isFullScreen = false }
             VStack(alignment: .leading, spacing: 1) {
                 Text(playback.current?.title ?? video.title).font(.system(size: 17, weight: .semibold)).lineLimit(1)
-                if let channel = (playback.current ?? video).channel?.name {
-                    Text(channel).font(.system(size: 13)).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
+                if let channel = (playback.current ?? video).channel {
+                    channelLink(channel, app: app, Text(channel.name).font(.system(size: 13)).foregroundStyle(.white.opacity(0.75)).lineLimit(1))
                 }
             }
             Spacer(minLength: 0)
@@ -340,8 +352,8 @@ struct VideoPlayerView: View {
                     .keyboardShortcut(.cancelAction)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(playback.current?.title ?? video.title).font(.scaled(.headline)).lineLimit(1)
-                    if let channel = (playback.current ?? video).channel?.name {
-                        Text(channel).font(.scaled(.caption)).foregroundStyle(.white.opacity(0.8)).lineLimit(1)
+                    if let channel = (playback.current ?? video).channel {
+                        channelLink(channel, app: app, Text(channel.name).font(.scaled(.caption)).foregroundStyle(.white.opacity(0.8)).lineLimit(1))
                     }
                 }
                 .padding(.leading, 4)
@@ -875,6 +887,7 @@ private struct ResumedNote: View {
 /// The end of a video with Up Next about to start: what it is, the seconds left, and both ways
 /// out. Compact inline on the iPhone, where the frame is short.
 private struct UpNextCountdown: View {
+    @Environment(AppModel.self) private var app
     let next: Video
     let seconds: Int
     let isCompact: Bool
@@ -897,8 +910,8 @@ private struct UpNextCountdown: View {
                     Text(next.title)
                         .font(isCompact ? .scaled(.subheadline).weight(.semibold) : .scaled(.headline))
                         .lineLimit(2)
-                    if let channel = next.channel?.name {
-                        Text(channel).font(.scaled(.caption)).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
+                    if let channel = next.channel {
+                        channelLink(channel, app: app, Text(channel.name).font(.scaled(.caption)).foregroundStyle(.white.opacity(0.75)).lineLimit(1))
                     }
                     HStack(spacing: 8) {
                         Button("Cancel", action: cancel).buttonStyle(.glass)

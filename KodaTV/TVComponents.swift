@@ -40,7 +40,7 @@ struct TVThumbnail: View {
             .overlay(alignment: .bottomTrailing) {
                 if let duration = video.duration, !video.isLive {
                     Text(clock(duration))
-                        .font(.caption2).fontWeight(.medium)
+                        .font(.tv(.caption2)).fontWeight(.medium)
                         .padding(.horizontal, 8).padding(.vertical, 3)
                         .background(.black.opacity(0.65), in: .rect(cornerRadius: 5))
                         .padding(8)
@@ -51,7 +51,7 @@ struct TVThumbnail: View {
                     Group {
                         switch summary {
                         case .writing: ProgressView().controlSize(.small)
-                        case .kept: Image(systemName: "sparkles").font(.caption).fontWeight(.semibold)
+                        case .kept: Image(systemName: "sparkles").font(.tv(.caption)).fontWeight(.semibold)
                         }
                     }
                     .frame(width: 34, height: 34)
@@ -99,7 +99,7 @@ struct TVVideoCard: View {
                     .overlay(alignment: .topTrailing) {
                         if remove != nil {
                             Image(systemName: removeSymbol)
-                                .font(.title3).symbolRenderingMode(.palette).foregroundStyle(.white, removeSymbol == "minus.circle.fill" ? .red : .gray)
+                                .font(.tv(.title3)).symbolRenderingMode(.palette).foregroundStyle(.white, removeSymbol == "minus.circle.fill" ? .red : .gray)
                                 .padding(10)
                                 .accessibilityHidden(true)
                         }
@@ -107,12 +107,12 @@ struct TVVideoCard: View {
                 VStack(alignment: .leading, spacing: 6) {
                     // A space keeps the lines of a text that isn't known, so every card is as high.
                     Text(video.title.isEmpty ? " " : video.title)
-                        .font(.callout).fontWeight(.medium)
+                        .font(.tv(.callout)).fontWeight(.medium)
                         .lineLimit(2, reservesSpace: true)
                         .multilineTextAlignment(.leading)
                     let line = caption ?? video.byline
                     Text(line.isEmpty ? " " : line)
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.tv(.caption)).foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
                 .padding(.horizontal, 16).padding(.bottom, 16)
@@ -143,7 +143,7 @@ struct TVShelfRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Text(title).font(.title3).fontWeight(.semibold).padding(.leading, 8)
+            Text(title).font(.tv(.title3)).fontWeight(.semibold).padding(.leading, 8)
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: 40) {
                     ForEach(videos) { TVVideoCard(video: $0, caption: captions[$0.id]) }
@@ -173,7 +173,7 @@ struct TVStatus: View {
     var body: some View {
         VStack(spacing: 24) {
             if let message {
-                Text(message).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                Text(message).font(.tv(.callout)).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 if let retry { Button("Try Again", action: retry) }
             } else {
                 ProgressView()
@@ -192,7 +192,7 @@ struct TVScrollPage<Content: View>: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Text(title).font(.title2).fontWeight(.bold)
+                Text(title).font(.tv(.title2)).fontWeight(.bold)
                     .padding(.horizontal, 60).padding(.top, 20)
                     .accessibilityAddTraits(.isHeader)
                 content.frame(maxWidth: .infinity)
@@ -209,7 +209,7 @@ struct TVEmptyPage: View {
 
     var body: some View {
         VStack(spacing: 32) {
-            Text(message).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            Text(message).font(.tv(.callout)).foregroundStyle(.secondary).multilineTextAlignment(.center)
             Button("Go Back") { dismiss() }
         }
         .frame(maxWidth: .infinity, minHeight: 400)

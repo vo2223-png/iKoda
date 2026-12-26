@@ -32,7 +32,7 @@ struct TVVideoGrid: View {
                         Button { isEditing.toggle() } label: {
                             Label(isEditing ? "Done" : removal.title, systemImage: isEditing ? "checkmark" : removal.symbol).lineLimit(1).fixedSize()
                         }
-                        if isEditing { Text(removal.hint).font(.callout).foregroundStyle(.secondary) }
+                        if isEditing { Text(removal.hint).font(.tv(.callout)).foregroundStyle(.secondary) }
                     }
                     Spacer()
                 }
@@ -68,7 +68,7 @@ struct TVPlaylistRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Text(title).font(.title3).fontWeight(.semibold).padding(.leading, 8)
+            Text(title).font(.tv(.title3)).fontWeight(.semibold).padding(.leading, 8)
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: 40) {
                     ForEach(playlists) { playlist in
@@ -91,10 +91,10 @@ struct TVPlaylistRow: View {
 
     private func label(_ playlist: VideoPlaylistSummary) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Image(systemName: "play.square.stack").font(.title2).foregroundStyle(.secondary)
-            Text(playlist.title).font(.callout).fontWeight(.medium).lineLimit(2, reservesSpace: true)
+            Image(systemName: "play.square.stack").font(.tv(.title2)).foregroundStyle(.secondary)
+            Text(playlist.title).font(.tv(.callout)).fontWeight(.medium).lineLimit(2, reservesSpace: true)
                 .multilineTextAlignment(.leading)
-            Text(playlist.count ?? " ").font(.caption).foregroundStyle(.secondary)
+            Text(playlist.count ?? " ").font(.tv(.caption)).foregroundStyle(.secondary)
         }
         .padding(24)
         .frame(width: TVTheme.cardWidth, alignment: .leading)

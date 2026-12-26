@@ -188,7 +188,7 @@ struct TVTranscriptSheet: View {
         let paragraph = current.flatMap { transcript.paragraphs.indices.contains($0) ? transcript.paragraphs[$0] : nil }
         let done = paragraph.map { saved == $0.start } ?? false
         return VStack(alignment: .leading, spacing: 16) {
-            Text("Transcript").font(.headline)
+            Text("Transcript").font(.tv(.headline, bold: true))
             HStack(spacing: 20) {
                 Button(done ? "Saved" : "Save Moment", systemImage: done ? "checkmark" : "bookmark") {
                     if let paragraph { keep(paragraph) }
@@ -200,17 +200,17 @@ struct TVTranscriptSheet: View {
                     Button("Skim · \(max(1, Int((plan.total / 60).rounded()))) min", systemImage: "bolt") { control.startSkim(plan) }
                 }
             }
-            .font(.caption)
+            .font(.tv(.caption))
             HStack(spacing: 20) {
                 TextField("Search", text: $query).focused($isSearchFocused)
                 if !query.isEmpty { Button("Clear", systemImage: "xmark") { query = "" }.labelStyle(.iconOnly) }
                 languages(original, current: current)
             }
-            .font(.caption)
+            .font(.tv(.caption))
             if let translation, translation.done < translation.total {
-                Text("Translating… \(translation.done * 100 / translation.total)%").font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                Text("Translating… \(translation.done * 100 / translation.total)%").font(.tv(.caption)).monospacedDigit().foregroundStyle(.secondary)
             } else if let notice {
-                Text(notice).font(.caption).foregroundStyle(.secondary)
+                Text(notice).font(.tv(.caption)).foregroundStyle(.secondary)
             }
         }
         .padding(.horizontal, 44).padding(.top, 36)
@@ -325,11 +325,11 @@ private struct TVTranscriptRow: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isFocused) private var focused
 
-    private static let font = Font.system(size: 31, weight: .semibold)
+    private static let font = Font.custom("BearSansUI-Bold", fixedSize: 31)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(clock(paragraph.start)).font(.system(size: 22).monospacedDigit()).foregroundStyle(.secondary)
+            Text(clock(paragraph.start)).font(.custom("BearSansUI-Regular", fixedSize: 22).monospacedDigit()).foregroundStyle(.secondary)
             if isWordTimed {
                 // The same layout resting or spoken, so the lines don't break differently as it lights.
                 if place == .spoken {

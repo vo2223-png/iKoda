@@ -89,7 +89,7 @@ struct TVLookView: View {
     }
 
     private func heading(_ title: String) -> some View {
-        Text(title).font(.title3).fontWeight(.semibold)
+        Text(title).font(.tv(.title3)).fontWeight(.semibold)
             .padding(.top, 20)
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityAddTraits(.isHeader)
@@ -99,10 +99,10 @@ struct TVLookView: View {
         Button(action: action) {
             Circle().fill(color)
                 .overlay { Circle().strokeBorder(.white.opacity(0.25), lineWidth: 2) }
-                .overlay { if isChosen { Image(systemName: "checkmark").font(.title3).fontWeight(.bold).foregroundStyle(markColor) } }
+                .overlay { if isChosen { Image(systemName: "checkmark").font(.tv(.title3)).fontWeight(.bold).foregroundStyle(markColor) } }
                 .frame(width: 150, height: 150)
                 .hoverEffect(.highlight)
-            Text(title).font(.caption).lineLimit(1).frame(width: 220)
+            Text(title).font(.tv(.caption)).lineLimit(1).frame(width: 220)
         }
         .buttonStyle(.borderless)
         .buttonBorderShape(.circle)

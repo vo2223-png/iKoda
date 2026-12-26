@@ -56,7 +56,7 @@ struct TVEarlierPage: View {
                     Section {
                         ForEach(month.entries) { TVVideoCard(video: $0.video) }
                     } header: {
-                        Text(month.title).font(.title3).fontWeight(.semibold)
+                        Text(month.title).font(.tv(.title3)).fontWeight(.semibold)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .accessibilityAddTraits(.isHeader)
                     }
@@ -79,7 +79,7 @@ struct TVInsightsPage: View {
 
     var body: some View {
         let library = model.library
-        let insights = VideoInsights.make(watched: library.watched, progress: library.videoProgress, digests: model.digests)
+        let insights = VideoInsights.make(watched: library.watched, progress: model.tvProgress.positions, digests: model.digests)
         VStack(alignment: .leading, spacing: 40) {
             HStack(alignment: .top, spacing: 80) {
                 figure(VideoInsights.format(insights.totalSeconds), "watched in all")
@@ -92,7 +92,7 @@ struct TVInsightsPage: View {
                                 note: insights.withoutTopic > 0 ? "\(insights.withoutTopic) watched \(insights.withoutTopic == 1 ? "video has" : "videos have") no summary yet, so no topic." : nil)
             }
             Text("Time is how far each video was played. The last 30 days only counts videos Koda dated while you watched them.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.tv(.caption)).foregroundStyle(.secondary)
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -102,8 +102,8 @@ struct TVInsightsPage: View {
 
     private func figure(_ value: String, _ caption: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(value).font(.title2).fontWeight(.semibold).foregroundStyle(model.accent.color)
-            Text(caption).font(.callout).foregroundStyle(.secondary)
+            Text(value).font(.tv(.title2)).fontWeight(.semibold).foregroundStyle(model.accent.color)
+            Text(caption).font(.tv(.callout)).foregroundStyle(.secondary)
         }
         .accessibilityElement(children: .combine)
     }
@@ -118,22 +118,22 @@ private struct TVInsightsChart: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            Text(title).font(.headline)
+            Text(title).font(.tv(.headline, bold: true))
             if !shares.isEmpty {
                 Chart(shares) { share in
                     BarMark(x: .value("Hours", share.seconds / 3600), y: .value("Name", share.name), height: 30)
                         .foregroundStyle(model.accent.color)
                         .cornerRadius(8)
                         .annotation(position: .trailing) {
-                            Text(VideoInsights.format(share.seconds)).font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                            Text(VideoInsights.format(share.seconds)).font(.tv(.caption)).monospacedDigit().foregroundStyle(.secondary)
                         }
                 }
                 .chartXAxis(.hidden)
-                .chartYAxis { AxisMarks { _ in AxisValueLabel().font(.caption) } }
+                .chartYAxis { AxisMarks { _ in AxisValueLabel().font(.tv(.caption)) } }
                 .chartXScale(range: .plotDimension(endPadding: 130))
                 .frame(height: CGFloat(shares.count) * 64)
             }
-            if let note { Text(note).font(.caption).foregroundStyle(.secondary) }
+            if let note { Text(note).font(.tv(.caption)).foregroundStyle(.secondary) }
         }
         .padding(32)
         .frame(maxWidth: .infinity, alignment: .leading)

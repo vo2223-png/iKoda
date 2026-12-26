@@ -156,10 +156,10 @@ struct TVPairView: View {
         switch pairing.stage {
         case .idle, .waiting:
             Text("On your iPhone, open Koda, then Settings, Back Up and Restore, and choose Pair Apple TV. Pick this Apple TV in the list.")
-                .font(.title3)
+                .font(.tv(.title3))
             ProgressView()
         case .confirm(let code):
-            Text("Is this the same code as on your iPhone?").font(.title3)
+            Text("Is this the same code as on your iPhone?").font(.tv(.title3))
             Text(code.prefix(3) + " " + code.suffix(3))
                 .font(.system(size: 120, weight: .semibold, design: .rounded)).monospacedDigit()
             HStack(spacing: 30) {
@@ -167,13 +167,13 @@ struct TVPairView: View {
                 Button("It Doesn't", role: .cancel) { pairing.reject() }
             }
             Text("It copies the profiles you chose on your iPhone, with their libraries, summaries and AI keys, to this Apple TV. A YouTube sign-in comes only if you turned it on there.")
-                .font(.callout).foregroundStyle(.secondary)
+                .font(.tv(.callout)).foregroundStyle(.secondary)
         case .done:
-            Label("Paired. Your library is on this Apple TV.", systemImage: "checkmark.circle.fill").font(.title3)
+            Label("Paired. Your library is on this Apple TV.", systemImage: "checkmark.circle.fill").font(.tv(.title3))
             Text("The profiles you chose, with their history, saved moments, summaries and AI keys, were added. Pair again any time to bring over what's new.")
                 .foregroundStyle(.secondary)
         case .failed(let message):
-            Text(message).font(.title3)
+            Text(message).font(.tv(.title3))
             Button("Try Again") { pairing.start() }
         }
     }

@@ -314,6 +314,7 @@ struct VideoCard: View {
     var showsChannel = true
     /// Whether the frame flips through the video when dragged sideways (see `VideoThumbnail.scrubs`).
     var scrubs = false
+    @Environment(AppModel.self) private var app
     var showsMark = false
     var isNew = false
     @State private var hovering = false
@@ -331,7 +332,14 @@ struct VideoCard: View {
                     }
                 }
             HStack(alignment: .top, spacing: 10) {
-                if showsChannel {
+                if showsChannel, let channelID = video.channel?.id {
+                    // The picture and channel name open the channel; the title still opens the video.
+                    Button { app.open(.channel(id: channelID, name: video.channel?.name ?? video.byline)) } label: {
+                        ChannelAvatar(avatar: video.channel?.avatar, size: Platform.isMac ? CGFloat(34).scaled : 34)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Go to \(video.channel?.name ?? "channel")")
+                } else if showsChannel {
                     ChannelAvatar(avatar: video.channel?.avatar, size: Platform.isMac ? CGFloat(34).scaled : 34)
                 }
                 VStack(alignment: .leading, spacing: 3) {

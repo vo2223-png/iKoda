@@ -49,7 +49,7 @@ struct TVAskView: View {
                         .onSubmit(ask)
                     if control != nil {
                         Text("Uses the transcript just before where the video is when you ask. Sent to your AI provider.")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.tv(.caption)).foregroundStyle(.secondary)
                     }
                 } else {
                     Text("Asking needs an AI provider. Pair with your iPhone in Settings to bring yours.")

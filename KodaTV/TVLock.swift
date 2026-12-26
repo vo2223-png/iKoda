@@ -23,7 +23,7 @@ struct TVPinPad: View {
     var body: some View {
         VStack(spacing: 36) {
             TVProfileAvatar(profile: request.profile, size: 120)
-            Text(title).font(.title3)
+            Text(title).font(.tv(.title3))
             HStack(spacing: 24) {
                 ForEach(0..<ProfileLocks.length, id: \.self) { index in
                     Circle().fill(index < typed.count ? AnyShapeStyle(model.accent.color) : AnyShapeStyle(.tertiary))
@@ -41,7 +41,7 @@ struct TVPinPad: View {
                     .labelStyle(.iconOnly)
             }
             .focusSection()
-            Text(message ?? " ").font(.callout).foregroundStyle(.secondary)
+            Text(message ?? " ").font(.tv(.callout)).foregroundStyle(.secondary)
         }
     }
 

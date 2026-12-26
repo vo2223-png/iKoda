@@ -53,10 +53,10 @@ struct TVChannelTile: View {
         TVChannelAvatar(channel: channel, size: size)
             .hoverEffect(.highlight)
         HStack(spacing: 8) {
-            if isFavorite { Image(systemName: "star.fill").font(.caption2) }
+            if isFavorite { Image(systemName: "star.fill").font(.tv(.caption2)) }
             Text(channel.name).lineLimit(1)
         }
-        .font(.caption)
+        .font(.tv(.caption))
         .frame(width: size + 40)
     }
 }
@@ -76,11 +76,11 @@ struct TVChannelStrip: View {
                 NavigationLink { TVChannelsPage() } label: {
                     ZStack {
                         Circle().fill(.white.opacity(0.12))
-                        Image(systemName: "square.grid.2x2").font(.title3)
+                        Image(systemName: "square.grid.2x2").font(.tv(.title3))
                     }
                     .frame(width: 180, height: 180)
                     .hoverEffect(.highlight)
-                    Text("All Channels").font(.caption).lineLimit(1).frame(width: 220)
+                    Text("All Channels").font(.tv(.caption)).lineLimit(1).frame(width: 220)
                 }
                 .buttonStyle(.borderless)
                 .buttonBorderShape(.circle)
@@ -108,7 +108,9 @@ struct TVChannelsPage: View {
         let favorites = groups.filter { $0.letter == ChannelRef.favoritesLetter }.flatMap(\.channels)
         let others = groups.filter { $0.letter != ChannelRef.favoritesLetter }.flatMap(\.channels)
         TVScrollPage(title: "Channels") {
-            if groups.isEmpty {
+            if !model.roster.active.isSignedIn {
+                TVStatus(message: "Sign in to YouTube from your iPhone to see your channels here.")
+            } else if groups.isEmpty {
                 TVStatus(message: isLoading ? nil : "Your channels couldn't be read. Check your connection.") { Task { await load() } }
             } else {
                 LazyVGrid(columns: columns, alignment: .leading, spacing: 40) {
@@ -127,7 +129,7 @@ struct TVChannelsPage: View {
                 if let id = channel.id { TVChannelTile(channel: channel, id: id) }
             }
         } header: {
-            Text(title).font(.title3).fontWeight(.semibold)
+            Text(title).font(.tv(.title3)).fontWeight(.semibold)
                 .padding(.top, 20)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityAddTraits(.isHeader)
@@ -153,10 +155,10 @@ struct TVChannelLink: View {
             HStack(spacing: 20) {
                 TVChannelAvatar(channel: channel, size: 72)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(channel.name).font(.callout).fontWeight(.medium).lineLimit(1)
-                    if let subscribers { Text(subscribers).font(.caption2).foregroundStyle(.secondary).lineLimit(1) }
+                    Text(channel.name).font(.tv(.callout)).fontWeight(.medium).lineLimit(1)
+                    if let subscribers { Text(subscribers).font(.tv(.caption2)).foregroundStyle(.secondary).lineLimit(1) }
                 }
-                Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.secondary)
+                Image(systemName: "chevron.right").font(.tv(.caption2)).foregroundStyle(.secondary)
             }
             .padding(.horizontal, 20).padding(.vertical, 12)
         }
@@ -215,14 +217,14 @@ struct TVChannelPage: View {
             TVChannelAvatar(channel: shown, size: 160)
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 14) {
-                    Text(shown.name).font(.title2).fontWeight(.semibold).lineLimit(1)
+                    Text(shown.name).font(.tv(.title2)).fontWeight(.semibold).lineLimit(1)
                     if page?.isVerified == true {
-                        Image(systemName: "checkmark.seal.fill").font(.callout).foregroundStyle(.secondary).accessibilityLabel("Verified")
+                        Image(systemName: "checkmark.seal.fill").font(.tv(.callout)).foregroundStyle(.secondary).accessibilityLabel("Verified")
                     }
                 }
-                Text(details).font(.callout).foregroundStyle(.secondary)
+                Text(details).font(.tv(.callout)).foregroundStyle(.secondary)
                 if let text = page?.description, !text.isEmpty {
-                    Text(text).font(.caption).foregroundStyle(.secondary).lineLimit(2).frame(maxWidth: 1300, alignment: .leading)
+                    Text(text).font(.tv(.caption)).foregroundStyle(.secondary).lineLimit(2).frame(maxWidth: 1300, alignment: .leading)
                 }
             }
         }

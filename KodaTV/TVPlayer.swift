@@ -51,7 +51,7 @@ struct TVPlayerScreen: View {
                 }, onProgress: { position, duration in
                     // Kept out: nothing is saved here, or offered to the other devices.
                     guard !model.isKeptOut(current.video) else { return }
-                    model.library.setProgress(position, of: duration, for: current.video.id)
+                    model.recordProgress(current.video, position: position, duration: duration)
                     model.touch()
                     handoff.offer(current.video.id, at: position)
                 }, onFinish: finished, onNext: { play($0, then: []) })
@@ -194,6 +194,7 @@ private struct TVPlayerView: UIViewControllerRepresentable {
         private var clock: Any?
         private var ended: Any?
         private var shownChapters: [VideoChapter] = []
+        private var chapterPictures: Task<Void, Never>?
         private var wayBack: Task<Void, Never>?
         weak var controller: AVPlayerViewController?
 
@@ -237,6 +238,17 @@ private struct TVPlayerView: UIViewControllerRepresentable {
             shownChapters = chapters
             let known = item.duration.seconds
             let total = known.isFinite && known > 0 ? known : (videoDuration ?? chapters[chapters.count - 1].start + 60)
+            mark(chapters, total: total, pictures: [:], on: item)
+            // The names are on the bar at once; the pictures follow when they have arrived.
+            chapterPictures?.cancel()
+            chapterPictures = Task { [weak self, weak item] in
+                let pictures = await Self.pictures(for: chapters)
+                guard !Task.isCancelled, !pictures.isEmpty, let item else { return }
+                self?.mark(chapters, total: total, pictures: pictures, on: item)
+            }
+        }
+
+        private func mark(_ chapters: [VideoChapter], total: TimeInterval, pictures: [Int: Data], on item: AVPlayerItem) {
             let groups = chapters.indices.map { index -> AVTimedMetadataGroup in
                 let title = AVMutableMetadataItem()
                 title.identifier = .commonIdentifierTitle
@@ -244,9 +256,35 @@ private struct TVPlayerView: UIViewControllerRepresentable {
                 title.extendedLanguageTag = "und"
                 let start = CMTime(seconds: chapters[index].start, preferredTimescale: 600)
                 let end = CMTime(seconds: max(chapters[index].start + 1, index + 1 < chapters.count ? chapters[index + 1].start : total), preferredTimescale: 600)
-                return AVTimedMetadataGroup(items: [title], timeRange: CMTimeRange(start: start, end: end))
+                var items = [title]
+                if let data = pictures[index] {
+                    let picture = AVMutableMetadataItem()
+                    picture.identifier = .commonIdentifierArtwork
+                    picture.value = data as NSData
+                    picture.dataType = kCMMetadataBaseDataType_JPEG as String
+                    picture.extendedLanguageTag = "und"
+                    items.append(picture)
+                }
+                return AVTimedMetadataGroup(items: items, timeRange: CMTimeRange(start: start, end: end))
             }
             item.navigationMarkerGroups = [AVNavigationMarkersGroup(title: nil, timedNavigationMarkers: groups)]
+        }
+
+        /// Each chapter's frame as JPEG data, by its place in the list; a chapter without one is left out.
+        @concurrent
+        private static func pictures(for chapters: [VideoChapter]) async -> [Int: Data] {
+            await withTaskGroup(of: (Int, Data?).self) { group in
+                for (index, chapter) in chapters.enumerated() {
+                    guard let url = chapter.thumbnail?.url(pixels: 480) else { continue }
+                    group.addTask {
+                        let data = try? await URLSession.shared.data(from: url).0
+                        return (index, data.flatMap { UIImage(data: $0)?.jpegData(compressionQuality: 0.85) })
+                    }
+                }
+                var pictures: [Int: Data] = [:]
+                for await (index, data) in group { pictures[index] = data }
+                return pictures
+            }
         }
 
         /// A few seconds of the system's own button over the video, as for an intro, that plays the part
@@ -299,6 +337,7 @@ private struct TVPlayerView: UIViewControllerRepresentable {
         func stop() {
             report()
             wayBack?.cancel()
+            chapterPictures?.cancel()
             player?.pause()
             if let observer { player?.removeTimeObserver(observer) }
             if let clock { player?.removeTimeObserver(clock) }

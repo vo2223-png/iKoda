@@ -489,6 +489,34 @@ struct SavedPlaylistCard: View {
 
 /// The subscribed channels A to Z under pinned letters, with an index down the edge: drag along it
 /// to jump, a tick for each letter and the letter large in the middle while the finger is down.
+/// iPad: channels in horizontal rows under their letter, the way Home lays out its shelves.
+private struct ChannelRows<Cell: View>: View {
+    let channels: [ChannelRef]
+    let favorites: [String]
+    @ViewBuilder let cell: (ChannelRef) -> Cell
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 28) {
+                ForEach(ChannelRef.directory(channels, favorites: favorites)) { group in
+                    VStack(alignment: .leading, spacing: 14) {
+                        SectionHeader(title: group.letter == ChannelRef.favoritesLetter ? "Favorites" : group.letter)
+                            .padding(.horizontal, VideoMetrics.side)
+                        ScrollView(.horizontal) {
+                            LazyHStack(alignment: .top, spacing: 28) {
+                                ForEach(group.channels, id: \.self) { cell($0).frame(width: 110) }
+                            }
+                            .padding(.horizontal, VideoMetrics.side)
+                        }
+                        .scrollIndicators(.hidden)
+                    }
+                }
+            }
+            .padding(.vertical, 12)
+        }
+    }
+}
+
 private struct ChannelDirectory<Cell: View>: View {
     let channels: [ChannelRef]
     let favorites: [String]
@@ -639,6 +667,12 @@ struct SubscribedChannelsView: View {
                         }
                         .padding(.horizontal, VideoMetrics.side)
                     }
+                } else if Platform.isPad {
+                    ChannelRows(channels: channels, favorites: library.favoriteChannels) { cell($0, avatar: 76) }
+                        .pullToRefresh {
+                            await app.music.clearPageCache()
+                            await app.loadSubscribedChannels()
+                        }
                 } else {
                     ChannelDirectory(channels: channels, favorites: library.favoriteChannels) { cell($0, avatar: 76) }
                         .pullToRefresh {

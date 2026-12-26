@@ -54,12 +54,12 @@ import Testing
         tv.recordWatch(b)
         tv.setProgress(500, of: 2000, for: b.id)
         tv.setProgress(600, of: 1000, for: a.id)
-        let data = try #require(tv.returnData(device: "Apple TV", since: since.addingTimeInterval(-1)))
+        let data = try #require(tv.returnData(device: "Apple TV", since: since.addingTimeInterval(-1), played: [a.id, b.id]))
         #expect(phone.merge(pairedData: data))
 
-        #expect(phone.videoProgress[a.id]?.position == 600)
-        #expect(phone.videoProgress[a.id]?.device == "Apple TV")
-        #expect(phone.videoProgress[b.id]?.position == 500)
+        // The positions stay on the Apple TV: the phone learns only that the videos were watched.
+        #expect(phone.videoProgress[a.id]?.position == 100)
+        #expect(phone.videoProgress[b.id] == nil)
         #expect(phone.watched.map(\.id).contains(b.id))
     }
 
@@ -76,7 +76,7 @@ import Testing
         let since = Date()
         tv.recordWatch(b)
         tv.setProgress(30, of: 900, for: b.id)
-        let data = try #require(tv.returnData(device: "Apple TV", since: since.addingTimeInterval(-1)))
+        let data = try #require(tv.returnData(device: "Apple TV", since: since.addingTimeInterval(-1), played: [b.id]))
         #expect(phone.merge(pairedData: data))
         #expect(!phone.watched.map(\.id).contains(c.id))
         #expect(phone.watched.map(\.id).contains(b.id))
@@ -87,16 +87,16 @@ import Testing
         tv.deviceName = "Apple TV"
         tv.recordWatch(a)
         tv.setProgress(40, of: 400, for: a.id)
-        #expect(tv.returnData(device: "Apple TV", since: Date().addingTimeInterval(60)) == nil)
-        // What came from the phone is not the TV's to return.
+        #expect(tv.returnData(device: "Apple TV", since: Date().addingTimeInterval(60), played: []) == nil)
+        // Only what the Apple TV played is returned, not what came from the phone.
         let phone = Library(directory: nil)
         phone.deviceName = "iPhone"
         phone.recordWatch(b)
         phone.setProgress(10, of: 100, for: b.id)
         #expect(tv.merge(pairedData: try #require(phone.pairingData(device: "iPhone"))))
-        let returned = try #require(tv.returnData(device: "Apple TV", since: .distantPast))
+        let returned = try #require(tv.returnData(device: "Apple TV", since: .distantPast, played: [a.id]))
         let file = try JSONDecoder().decode(SyncFile.self, from: returned)
-        #expect(Set(file.snapshot.videoProgress.keys) == [a.id])
+        #expect(file.snapshot.watched.map(\.id) == [a.id])
     }
 
     @Test func aMomentSavedOnTheTVReachesThePhone() throws {
@@ -105,7 +105,7 @@ import Testing
         tv.deviceName = "Apple TV"
         let since = Date().addingTimeInterval(-1)
         tv.saveMoment(a, at: 90, quote: "Something said")
-        let data = try #require(tv.returnData(device: "Apple TV", since: since))
+        let data = try #require(tv.returnData(device: "Apple TV", since: since, played: []))
         #expect(phone.merge(pairedData: data))
         #expect(phone.savedMoments.map(\.quote) == ["Something said"])
     }

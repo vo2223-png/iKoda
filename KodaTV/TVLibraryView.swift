@@ -74,6 +74,7 @@ struct TVLibraryView: View {
                 NavigationLink { TVHistoryPage() } label: { Label("History", systemImage: "clock") }
                 NavigationLink { TVInsightsPage() } label: { Label("Insights", systemImage: "chart.bar") }
             }
+            NavigationLink { TVChannelsPage() } label: { Label("Channels", systemImage: "person.2") }
             if !model.library.setAside.isEmpty {
                 NavigationLink { TVSetAsidePage() } label: { Label("Set Aside", systemImage: "archivebox") }
             }
@@ -118,16 +119,16 @@ struct TVLibraryView: View {
     /// The playlists made in Koda on the iPhone or Mac, which pairing brings over.
     private var kodaPlaylists: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Text("Playlists Made in Koda").font(.title3).fontWeight(.semibold).padding(.leading, 8)
+            Text("Playlists Made in Koda").font(.tv(.title3)).fontWeight(.semibold).padding(.leading, 8)
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: 40) {
                     ForEach(model.library.videoPlaylists) { playlist in
                         NavigationLink(value: playlist) {
                             VStack(alignment: .leading, spacing: 8) {
-                                Image(systemName: "rectangle.stack.fill").font(.title2).foregroundStyle(.secondary)
-                                Text(playlist.name).font(.callout).fontWeight(.medium).lineLimit(2, reservesSpace: true)
+                                Image(systemName: "rectangle.stack.fill").font(.tv(.title2)).foregroundStyle(.secondary)
+                                Text(playlist.name).font(.tv(.callout)).fontWeight(.medium).lineLimit(2, reservesSpace: true)
                                     .multilineTextAlignment(.leading)
-                                Text(playlist.videos.count == 1 ? "1 video" : "\(playlist.videos.count) videos").font(.caption).foregroundStyle(.secondary)
+                                Text(playlist.videos.count == 1 ? "1 video" : "\(playlist.videos.count) videos").font(.tv(.caption)).foregroundStyle(.secondary)
                             }
                             .padding(24)
                             .frame(width: TVTheme.cardWidth, alignment: .leading)
@@ -144,15 +145,15 @@ struct TVLibraryView: View {
 
     private var moments: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Text("Saved Moments").font(.title3).fontWeight(.semibold).padding(.leading, 8)
+            Text("Saved Moments").font(.tv(.title3)).fontWeight(.semibold).padding(.leading, 8)
             VStack(spacing: 14) {
                 ForEach(model.library.savedMoments.prefix(30)) { moment in
                     Button { playing = TVPlayRequest(video: moment.video, start: moment.start) } label: {
                         HStack(alignment: .top, spacing: 30) {
                             TVThumbnail(video: moment.video).frame(width: 260)
                             VStack(alignment: .leading, spacing: 6) {
-                                Text("“\(moment.quote)”").font(.callout).lineLimit(3).multilineTextAlignment(.leading)
-                                Text("\(moment.video.title) · \(clock(moment.start))").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                Text("“\(moment.quote)”").font(.tv(.callout)).lineLimit(3).multilineTextAlignment(.leading)
+                                Text("\(moment.video.title) · \(clock(moment.start))").font(.tv(.caption)).foregroundStyle(.secondary).lineLimit(1)
                             }
                             Spacer(minLength: 0)
                         }

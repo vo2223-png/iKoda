@@ -45,7 +45,7 @@ struct TVProfilesView: View {
                             TVProfileAvatar(profile: profile)
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(profile.displayName)
-                                Text(detail(profile)).font(.caption).foregroundStyle(.secondary)
+                                Text(detail(profile)).font(.tv(.caption)).foregroundStyle(.secondary)
                             }
                             Spacer()
                             if model.locks.isLocked(profile.id) { Image(systemName: "lock.fill").foregroundStyle(.secondary) }
@@ -82,10 +82,10 @@ struct TVProfilesView: View {
             Section {
                 Button { model.becomeGuest() } label: {
                     HStack(spacing: 28) {
-                        Image(systemName: "person.fill.questionmark").font(.title2).frame(width: 84, height: 84)
+                        Image(systemName: "person.fill.questionmark").font(.tv(.title2)).frame(width: 84, height: 84)
                         VStack(alignment: .leading, spacing: 4) {
                             Text("Guest")
-                            Text("No account, and nothing kept in any history").font(.caption).foregroundStyle(.secondary)
+                            Text("No account, and nothing kept in any history").font(.tv(.caption)).foregroundStyle(.secondary)
                         }
                         Spacer()
                         if model.isGuest { Image(systemName: "checkmark") }

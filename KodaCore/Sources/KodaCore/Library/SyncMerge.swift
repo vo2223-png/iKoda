@@ -183,10 +183,17 @@ nonisolated struct SyncMerge {
                     progress[id] = theirs
                     continue
                 }
-                if let ours = mine.updated, let when = theirs.updated {
+                // A dated position was written after dates began, so it is newer than an undated one, whatever
+                // the positions say: comparing positions kept an old undated spot over a newer dated one.
+                switch (mine.updated, theirs.updated) {
+                case let (ours?, when?):
                     if when > ours { progress[id] = theirs }
-                } else if theirs.position > mine.position {
+                case (nil, _?):
                     progress[id] = theirs
+                case (_?, nil):
+                    break
+                case (nil, nil):
+                    if theirs.position > mine.position { progress[id] = theirs }
                 }
             }
         }

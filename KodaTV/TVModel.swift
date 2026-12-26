@@ -28,6 +28,8 @@ final class TVModel {
     let roster: ProfileRoster
     /// The active profile's library; switching profiles points it at another folder.
     let library: Library
+    /// Where each video was left on this Apple TV: its own file, not the library's, so it stays here.
+    private(set) var tvProgress: TVProgress
     /// Where the transcript index and AI keys live, shared by every profile.
     let directory: URL
     /// What was written, by video id.
@@ -172,6 +174,7 @@ final class TVModel {
         }
         library = Library(directory: first)
         library.deviceName = Self.deviceName
+        tvProgress = TVProgress.load(in: first, carryingOver: library.videoProgress)
         librarySync = LibrarySync(library: library, deviceID: Self.syncDevice)
         syncsWithICloud = UserDefaults.standard.bool(forKey: "tv.syncsWithICloud")
         keys = AIKeyStore(directory: folder)
@@ -271,6 +274,7 @@ final class TVModel {
         guard id != roster.activeID, let profile = roster.profile(id) else { return }
         let leaving = roster.active
         library.open(directory: roster.folder(for: id))
+        tvProgress = TVProgress.load(in: roster.folder(for: id), carryingOver: library.videoProgress)
         digests = VideoDigestStore.load(in: roster.folder(for: id))
         roster.setActive(id)
         accountChanges = TVAccountChanges()
@@ -328,13 +332,13 @@ final class TVModel {
 
     /// How far a video got, 0...1, when it was watched here far enough to show a bar.
     func fraction(of video: Video) -> Double? {
-        guard let progress = library.videoProgress[video.id], progress.duration > 0, progress.position > 5 else { return nil }
+        guard let progress = tvProgress[video.id], progress.duration > 0, progress.position > 5 else { return nil }
         return min(1, progress.position / progress.duration)
     }
 
     /// Where a video starts again: nowhere near the start or the end.
     func resumePoint(of video: Video) -> TimeInterval? {
-        guard let progress = library.videoProgress[video.id], progress.position > 30, progress.position < progress.duration - 30 else { return nil }
+        guard let progress = tvProgress[video.id], progress.position > 30, progress.position < progress.duration - 30 else { return nil }
         return progress.position
     }
 
@@ -380,7 +384,7 @@ final class TVModel {
             for paired in bundle.profiles { removeLock(paired.profile.id) }
         }
         let untouched = roster.profiles.count == 1 && !isGuest && !roster.active.isSignedIn && library.watched.isEmpty
-            && library.savedMoments.isEmpty && library.videoProgress.isEmpty && digests.isEmpty
+            && library.savedMoments.isEmpty && tvProgress.positions.isEmpty && digests.isEmpty
         let replaced = untouched ? roster.active.id : nil
         var restart: KodaProfile?
         for paired in bundle.profiles {
@@ -470,7 +474,9 @@ final class TVModel {
     func isKeptOut(_ video: Video) -> Bool {
         if isGuest { return true }
         if let choice = historyChoices[video.id] { return choice }
-        guard recordsOnlySubscribed, let subscriptions, subscriptions.profile == roster.activeID else { return false }
+        guard recordsOnlySubscribed else { return false }
+        // Without the subscription list nothing is known to be subscribed, so the default keeps the video out.
+        guard let subscriptions, subscriptions.profile == roster.activeID else { return true }
         return !HistoryRule.records(video, subscribed: subscriptions.channels, watched: library.watched)
     }
 
@@ -562,6 +568,12 @@ final class TVModel {
 
     func touch() { defaults.set(Date(), forKey: "tv.changedAt") }
 
+    /// Where a video was left on this Apple TV, saved in the active profile's own file.
+    func recordProgress(_ video: Video, position: TimeInterval, duration: TimeInterval) {
+        tvProgress.set(position, of: duration, for: video.id)
+        tvProgress.save(in: profileFolder)
+    }
+
     /// What was done here after `since`, profile by profile, for the iPhone that asks: where videos were
     /// left, moments saved, summaries written. Only profiles with news are listed.
     func returned(since: Date?) async -> [TVLink.ReturnedProfile] {
@@ -573,7 +585,8 @@ final class TVModel {
             let source = isActive ? library : Library(directory: folder)
             let written = isActive ? digests : await Task.detached { VideoDigestStore.load(in: folder) }.value
             let fresh = written.filter { $0.value.made > cutoff }
-            let data = source.returnData(device: Self.deviceName, since: cutoff)
+            let positions = isActive ? tvProgress : TVProgress.load(in: folder, carryingOver: source.videoProgress)
+            let data = source.returnData(device: Self.deviceName, since: cutoff, played: positions.played(since: cutoff))
             guard data != nil || !fresh.isEmpty else { continue }
             news.append(TVLink.ReturnedProfile(id: profile.id, library: data, digests: fresh))
         }

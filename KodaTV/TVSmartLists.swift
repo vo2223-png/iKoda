@@ -7,7 +7,7 @@ struct TVSmartListsRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Text("Smart Lists").font(.title3).fontWeight(.semibold).padding(.leading, 8)
+            Text("Smart Lists").font(.tv(.title3)).fontWeight(.semibold).padding(.leading, 8)
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: 40) {
                     ForEach(model.library.smartLists) { list in
@@ -30,10 +30,10 @@ struct TVSmartListsRow: View {
 
     private func card(_ title: String, _ detail: String, _ count: String, symbol: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Image(systemName: symbol).font(.title2).foregroundStyle(.secondary)
-            Text(title).font(.callout).fontWeight(.medium).lineLimit(1)
-            Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(2, reservesSpace: true).multilineTextAlignment(.leading)
-            Text(count).font(.caption).foregroundStyle(.secondary)
+            Image(systemName: symbol).font(.tv(.title2)).foregroundStyle(.secondary)
+            Text(title).font(.tv(.callout)).fontWeight(.medium).lineLimit(1)
+            Text(detail).font(.tv(.caption)).foregroundStyle(.secondary).lineLimit(2, reservesSpace: true).multilineTextAlignment(.leading)
+            Text(count).font(.tv(.caption)).foregroundStyle(.secondary)
         }
         .padding(24)
         .frame(width: TVTheme.cardWidth, alignment: .leading)
@@ -60,7 +60,7 @@ struct TVSmartListPage: View {
                         model.library.save(smartList: changed)
                     }
                     Button("Delete", systemImage: "trash") { deletes = true }
-                    Text(list.criteria).font(.callout).foregroundStyle(.secondary)
+                    Text(list.criteria).font(.tv(.callout)).foregroundStyle(.secondary)
                     Spacer()
                 }
                 .padding(.horizontal, 60).padding(.top, 20)

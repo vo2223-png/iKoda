@@ -81,7 +81,7 @@ struct TVSearchView: View {
             if !filters.isEmpty { Button("Clear") { filters = VideoSearchFilters() } }
             Spacer(minLength: 0)
         }
-        .font(.callout)
+        .font(.tv(.callout))
         .lineLimit(1)
         .focusSection()
     }
@@ -99,7 +99,7 @@ struct TVSearchView: View {
     }
 
     private func heading(_ title: String) -> some View {
-        Text(title).font(.title3).fontWeight(.semibold).padding(.leading, 8).accessibilityAddTraits(.isHeader)
+        Text(title).font(.tv(.title3)).fontWeight(.semibold).padding(.leading, 8).accessibilityAddTraits(.isHeader)
     }
 
     private func channels(_ channels: [ChannelSummary]) -> some View {
@@ -132,10 +132,10 @@ struct TVSearchView: View {
     /// Above YouTube's results: what was said, in the videos whose transcripts were opened here.
     private var inYourVideos: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Label("In Your Videos", systemImage: "text.magnifyingglass").font(.title3).fontWeight(.semibold).padding(.leading, 8)
+            Label("In Your Videos", systemImage: "text.magnifyingglass").font(.tv(.title3)).fontWeight(.semibold).padding(.leading, 8)
             ForEach(hits.prefix(6)) { hit in
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(hit.video.title).font(.callout).fontWeight(.medium).lineLimit(1)
+                    Text(hit.video.title).font(.tv(.callout)).fontWeight(.medium).lineLimit(1)
                     ForEach(hit.passages, id: \.self) { passage in
                         Button { model.playRequest = TVPlayRequest(video: hit.video, start: passage.start) } label: {
                             HStack(alignment: .top, spacing: 30) {

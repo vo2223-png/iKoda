@@ -45,16 +45,16 @@ public extension TVLink {
 }
 
 public extension Library {
-    /// What this device did with videos after `since`, as a sync file another device merges: where it left
-    /// the videos it played, those videos in the watched list, and the moments it saved. Nothing else goes,
-    /// so what the other device removed meanwhile can't come back. Nil when there is nothing.
-    func returnData(device: String, since: Date, now: Date = Date()) -> Data? {
+    /// What this device did with videos after `since`, as a sync file another device merges: the videos it
+    /// played (`played`, kept apart from the library, so their positions stay on this device) in the watched
+    /// list, and the moments it saved. Nothing else goes, so what the other device removed can't come back.
+    /// Nil when there is nothing.
+    func returnData(device: String, since: Date, now: Date = Date(), played: Set<String>) -> Data? {
         flush()
         var snapshot = Snapshot()
-        snapshot.videoProgress = videoProgress.filter { $0.value.device == device && ($0.value.updated ?? .distantPast) > since }
-        snapshot.watched = watched.filter { snapshot.videoProgress[$0.id] != nil }
+        snapshot.watched = watched.filter { played.contains($0.id) }
         snapshot.savedMoments = savedMoments.filter { $0.saved > since }
-        guard !snapshot.videoProgress.isEmpty || !snapshot.savedMoments.isEmpty else { return nil }
+        guard !snapshot.watched.isEmpty || !snapshot.savedMoments.isEmpty else { return nil }
         let file = SyncFile(device: device, written: now, present: [:], gone: [:], snapshot: snapshot, history: [])
         return try? JSONEncoder().encode(file)
     }

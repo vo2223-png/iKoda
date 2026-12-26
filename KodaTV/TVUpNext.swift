@@ -13,15 +13,15 @@ struct TVUpNext: View {
         HStack(alignment: .top, spacing: 36) {
             TVThumbnail(video: video).frame(width: 420)
             VStack(alignment: .leading, spacing: 14) {
-                Text("Up next in \(seconds)").font(.callout).monospacedDigit().foregroundStyle(.secondary)
+                Text("Up next in \(seconds)").font(.tv(.callout)).monospacedDigit().foregroundStyle(.secondary)
                     .contentTransition(.numericText(countsDown: true))
-                Text(video.title).font(.headline).lineLimit(2)
-                if !video.byline.isEmpty { Text(video.byline).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                Text(video.title).font(.tv(.headline, bold: true)).lineLimit(2)
+                if !video.byline.isEmpty { Text(video.byline).font(.tv(.caption)).foregroundStyle(.secondary).lineLimit(1) }
                 HStack(spacing: 24) {
                     Button("Play Now", systemImage: "play.fill", action: play)
                     Button("Not Now", action: cancel)
                 }
-                .font(.callout)
+                .font(.tv(.callout))
                 .padding(.top, 8)
             }
             .frame(width: 620, alignment: .leading)

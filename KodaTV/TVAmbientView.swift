@@ -36,14 +36,14 @@ struct TVAmbientView: View {
                 backdrop
                 VStack(alignment: .leading, spacing: 28) {
                     Text(item.label.uppercased())
-                        .font(.callout).fontWeight(.semibold).tracking(2).foregroundStyle(.white.opacity(0.6))
+                        .font(.tv(.callout)).fontWeight(.semibold).tracking(2).foregroundStyle(.white.opacity(0.6))
                     Text("“\(item.text)”")
                         .font(.system(size: 56, weight: .medium, design: .serif))
                         .lineLimit(6).minimumScaleFactor(0.6)
                         .multilineTextAlignment(.leading)
                         .foregroundStyle(.white)
                     Text("\(item.video.title) · \(clock(item.start))")
-                        .font(.callout).foregroundStyle(.white.opacity(0.6)).lineLimit(1)
+                        .font(.tv(.callout)).foregroundStyle(.white.opacity(0.6)).lineLimit(1)
                 }
                 .id(item.id)
                 .transition(.opacity)

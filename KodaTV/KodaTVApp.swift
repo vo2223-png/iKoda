@@ -8,6 +8,7 @@ struct KodaTVApp: App {
 
     init() {
         try? AVAudioSession.sharedInstance().setCategory(.playback)
+        TVFont.register()
     }
 
     var body: some Scene {
@@ -16,6 +17,7 @@ struct KodaTVApp: App {
                 .environment(model)
                 .preferredColorScheme(.dark)
                 .tint(model.accent.color)
+                .font(.tv(.body))
         }
     }
 }

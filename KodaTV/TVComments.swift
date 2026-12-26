@@ -279,6 +279,7 @@ struct TVCommentsSection: View {
     @Environment(TVModel.self) private var app
     @State private var acting: VideoComment?
     @State private var composing: Composition?
+    @State private var confirmingInsights = false
     @State private var sorting = false
 
     /// A comment being written: new, or a reply to `parent`.
@@ -290,8 +291,8 @@ struct TVCommentsSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
             HStack(spacing: 16) {
-                Text("Comments").font(.title3).fontWeight(.semibold)
-                if let count, !count.isEmpty { Text(count).font(.title3).foregroundStyle(.secondary) }
+                Text("Comments").font(.tv(.title3)).fontWeight(.semibold)
+                if let count, !count.isEmpty { Text(count).font(.tv(.title3)).foregroundStyle(.secondary) }
             }
             controls
             insightCards
@@ -299,10 +300,10 @@ struct TVCommentsSection: View {
             case .loading:
                 ProgressView().frame(maxWidth: .infinity)
             case .failed(let message):
-                Text(message).font(.caption).foregroundStyle(.secondary)
+                Text(message).font(.tv(.caption)).foregroundStyle(.secondary)
             case .loaded:
                 if model.comments.isEmpty {
-                    Text("No comments yet.").font(.callout).foregroundStyle(.secondary)
+                    Text("No comments yet.").font(.tv(.callout)).foregroundStyle(.secondary)
                 }
                 ForEach(model.comments) { comment in
                     thread(comment)
@@ -350,12 +351,6 @@ struct TVCommentsSection: View {
 
     private var controls: some View {
         HStack(spacing: 20) {
-            Button {
-                model.readInsights()
-            } label: {
-                Label("Comment Insights", systemImage: model.isReading ? "ellipsis" : "sparkles")
-            }
-            .disabled(model.comments.isEmpty || model.isReading)
             if model.sorts.count > 1 {
                 Button { sorting = true } label: {
                     Label(model.sorts.first(where: \.isSelected)?.title ?? "Sort", systemImage: "arrow.up.arrow.down")
@@ -364,8 +359,18 @@ struct TVCommentsSection: View {
             if model.canPost {
                 Button { composing = Composition() } label: { Label("Add Comment", systemImage: "square.and.pencil") }
             }
+            Button {
+                if app.activeProvider?.isCloud == true { confirmingInsights = true } else { model.readInsights() }
+            } label: {
+                Label("Comment Insights", systemImage: model.isReading ? "ellipsis" : "sparkles")
+            }
+            .disabled(model.comments.isEmpty || model.isReading)
+            .confirmationDialog("Send Comments to \(app.activeProvider?.title ?? "AI")?", isPresented: $confirmingInsights, titleVisibility: .visible) {
+                Button("Send") { model.readInsights() }
+                Button("Cancel", role: .cancel) {}
+            }
             Text(app.activeProvider.map { $0.isCloud ? "Sent to \($0.title)" : "On this device" } ?? "Needs an AI provider: pair with your iPhone")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.tv(.caption)).foregroundStyle(.secondary)
         }
     }
 
@@ -376,13 +381,13 @@ struct TVCommentsSection: View {
         case .reading(let text), .done(let text):
             ForEach(Array(CommentInsights.sections(text).enumerated()), id: \.offset) { _, section in
                 VStack(alignment: .leading, spacing: 8) {
-                    if !section.title.isEmpty { Text(section.title).font(.callout).fontWeight(.semibold) }
+                    if !section.title.isEmpty { Text(section.title).font(.tv(.callout)).fontWeight(.semibold) }
                     ForEach(Array(section.points.enumerated()), id: \.offset) { _, point in
                         HStack(alignment: .firstTextBaseline, spacing: 10) {
                             Text("•").foregroundStyle(.tertiary)
                             Text(point)
                         }
-                        .font(.callout)
+                        .font(.tv(.callout))
                     }
                 }
                 .padding(20)
@@ -390,7 +395,7 @@ struct TVCommentsSection: View {
                 .background(.white.opacity(0.08), in: .rect(cornerRadius: 16, style: .continuous))
             }
         case .failed(let message):
-            Text(message).font(.caption).foregroundStyle(.secondary)
+            Text(message).font(.tv(.caption)).foregroundStyle(.secondary)
         }
     }
 
@@ -421,13 +426,13 @@ struct TVCommentsSection: View {
                     .clipShape(.circle)
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 12) {
-                        if comment.isPinned { Image(systemName: "pin.fill").font(.caption) }
+                        if comment.isPinned { Image(systemName: "pin.fill").font(.tv(.caption)) }
                         Text(comment.author).fontWeight(.semibold).lineLimit(1)
-                        if comment.isCreator { Image(systemName: "checkmark.seal.fill").font(.caption) }
+                        if comment.isCreator { Image(systemName: "checkmark.seal.fill").font(.tv(.caption)) }
                         Text(comment.published).foregroundStyle(.secondary)
                     }
-                    .font(.caption)
-                    Text(comment.text).font(.callout).lineLimit(5).multilineTextAlignment(.leading)
+                    .font(.tv(.caption))
+                    Text(comment.text).font(.tv(.callout)).lineLimit(5).multilineTextAlignment(.leading)
                     HStack(spacing: 22) {
                         Label(comment.isLiked ? comment.likesIfLiked : comment.likes, systemImage: comment.isLiked ? "hand.thumbsup.fill" : "hand.thumbsup")
                             .opacity(comment.isLiked || !comment.likes.isEmpty ? 1 : 0)
@@ -436,14 +441,14 @@ struct TVCommentsSection: View {
                             Label(comment.replies, systemImage: "arrowshape.turn.up.left")
                         }
                     }
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.tv(.caption)).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)
             }
             .padding(20)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .buttonStyle(.card)
+        .buttonStyle(TVCommentCardStyle())
     }
 
     @ViewBuilder private func actions(for comment: VideoComment) -> some View {
@@ -476,7 +481,7 @@ private struct TVComposeView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 30) {
-            Text(parent.map { "Reply to \($0.author)" } ?? "Add a Comment").font(.title3).fontWeight(.semibold)
+            Text(parent.map { "Reply to \($0.author)" } ?? "Add a Comment").font(.tv(.title3)).fontWeight(.semibold)
             TextField("Write something", text: $text)
             HStack(spacing: 20) {
                 Button {
@@ -494,5 +499,22 @@ private struct TVComposeView: View {
         }
         .padding(80)
         .frame(maxWidth: 1400, alignment: .leading)
+    }
+}
+
+/// A comment's card: rounded, and lit when focused, without the system card's square focus shape.
+private struct TVCommentCardStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { Card(configuration: configuration) }
+
+    private struct Card: View {
+        let configuration: Configuration
+        @Environment(\.isFocused) private var focused
+
+        var body: some View {
+            configuration.label
+                .background(.white.opacity(focused ? 0.18 : 0.08), in: .rect(cornerRadius: 20, style: .continuous))
+                .scaleEffect(configuration.isPressed ? 0.98 : focused ? 1.02 : 1)
+                .animation(.smooth(duration: 0.2), value: focused)
+        }
     }
 }

@@ -90,10 +90,10 @@ struct TVVideoPage: View {
             TVThumbnail(video: video, fraction: model.fraction(of: video))
                 .frame(width: 780)
             VStack(alignment: .leading, spacing: 16) {
-                Text(video.title).font(.title2).fontWeight(.semibold).lineLimit(3).fixedSize(horizontal: false, vertical: true)
-                Text(byline).font(.callout).foregroundStyle(.secondary)
+                Text(video.title).font(.tv(.title2)).fontWeight(.semibold).lineLimit(3).fixedSize(horizontal: false, vertical: true)
+                Text(byline).font(.tv(.callout)).foregroundStyle(.secondary)
                 if let text = page?.description, !text.isEmpty {
-                    Text(text).font(.caption).foregroundStyle(.secondary).lineLimit(4)
+                    Text(text).font(.tv(.caption)).foregroundStyle(.secondary).lineLimit(4)
                 }
                 HStack(spacing: 20) {
                     if let resume = model.resumePoint(of: video) {
@@ -163,13 +163,13 @@ struct TVVideoPage: View {
         VStack(alignment: .leading, spacing: 20) {
             if let digest, !digest.summary.isEmpty {
                 HStack(spacing: 16) {
-                    Text("Summary").font(.title3).fontWeight(.semibold)
+                    Text("Summary").font(.tv(.title3)).fontWeight(.semibold)
                     Text(digest.topic)
-                        .font(.caption).fontWeight(.medium)
+                        .font(.tv(.caption)).fontWeight(.medium)
                         .padding(.horizontal, 14).padding(.vertical, 5)
                         .background(.white.opacity(0.12), in: .capsule)
                 }
-                Text(digest.summary).font(.body).frame(maxWidth: 1400, alignment: .leading)
+                Text(digest.summary).font(.tv(.body)).frame(maxWidth: 1400, alignment: .leading)
                 if !digest.points.isEmpty {
                     VStack(alignment: .leading, spacing: 10) {
                         ForEach(digest.points, id: \.self) { point in
@@ -187,7 +187,7 @@ struct TVVideoPage: View {
                 }
             }
             summaryAction
-            if let failure { Text(failure).font(.caption).foregroundStyle(.secondary).frame(maxWidth: 1400, alignment: .leading) }
+            if let failure { Text(failure).font(.tv(.caption)).foregroundStyle(.secondary).frame(maxWidth: 1400, alignment: .leading) }
         }
     }
 
@@ -195,7 +195,7 @@ struct TVVideoPage: View {
         if model.activeProvider == nil {
             if digest == nil {
                 Text(TVModel.SummaryFailure.noProvider.errorDescription ?? "")
-                    .font(.caption).foregroundStyle(.secondary).frame(maxWidth: 1400, alignment: .leading)
+                    .font(.tv(.caption)).foregroundStyle(.secondary).frame(maxWidth: 1400, alignment: .leading)
             }
         } else {
             Button {

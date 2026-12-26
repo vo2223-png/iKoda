@@ -87,18 +87,29 @@ struct ChannelView: View {
                     phoneHeader(page, isPlaceholder: isPlaceholder)
                     VStack(alignment: .leading, spacing: 18) {
                         tabBar(page)
-                        LazyVStack(alignment: .leading, spacing: 24) {
-                            ForEach(page.videos.videos) { video in
-                                NavigationLink(value: Route.video(video)) { VideoCard(video: video, width: 420, showsChannel: false, scrubs: true) }
-                                    .buttonStyle(.plain)
-                                    .contextMenu { ShareLink(item: video.watchURL, subject: Text(video.title)) { Label("Share", systemImage: "square.and.arrow.up") } }
+                            .padding(.horizontal, VideoMetrics.side)
+                        Group {
+                            if Platform.isPad {
+                                // The Home card grid: two columns in portrait, three in landscape, with the same menus.
+                                VStack(alignment: .leading, spacing: 24) {
+                                    VideoCardGrid(videos: page.videos.videos, showsChannel: false, offersHiding: true, scrubs: true)
+                                    more(page).padding(.horizontal, VideoMetrics.side)
+                                }
+                            } else {
+                                LazyVStack(alignment: .leading, spacing: 24) {
+                                    ForEach(page.videos.videos) { video in
+                                        NavigationLink(value: Route.video(video)) { VideoCard(video: video, width: 420, showsChannel: false, scrubs: true) }
+                                            .buttonStyle(.plain)
+                                            .contextMenu { ShareLink(item: video.watchURL, subject: Text(video.title)) { Label("Share", systemImage: "square.and.arrow.up") } }
+                                    }
+                                    more(page)
+                                }
+                                .padding(.horizontal, VideoMetrics.side)
                             }
-                            more(page)
                         }
                         .opacity(model.isSwitching ? 0.45 : 1)
                         .animation(.smooth(duration: 0.2), value: model.isSwitching)
                     }
-                    .padding(.horizontal, VideoMetrics.side)
                     .redacted(reason: isPlaceholder ? .placeholder : [])
                     .allowsHitTesting(!isPlaceholder)
                 }
