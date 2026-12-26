@@ -30,6 +30,8 @@ struct TVPlayerScreen: View {
     @State private var chapters: [VideoChapter] = []
     /// The page's channel, for a video whose card didn't say or had no id to open.
     @State private var pageChannel: ChannelRef?
+    /// Both channels of a collaboration.
+    @State private var collaborators: [ChannelRef] = []
     @State private var failure: String?
     /// The YouTube app was asked for and isn't there.
     @State private var youTubeMissing = false
@@ -59,7 +61,7 @@ struct TVPlayerScreen: View {
         ZStack {
             Color.black.ignoresSafeArea()
             if let stream {
-                TVPlayerView(stream: stream, video: current.video, start: current.start, chapters: chapters, channel: current.video.channel?.id != nil ? current.video.channel : pageChannel ?? current.video.channel, model: model, control: control, speed: model.playbackSpeed, isKeptOut: model.isKeptOut(current.video), onToggleHistory: {
+                TVPlayerView(stream: stream, video: current.video, start: current.start, chapters: chapters, channels: channels, model: model, control: control, speed: model.playbackSpeed, isKeptOut: model.isKeptOut(current.video), onToggleHistory: {
                     let keeps = !model.isKeptOut(current.video)
                     model.setKeptOut(keeps, current.video)
                     if keeps { handoff.end() }
@@ -103,12 +105,21 @@ struct TVPlayerScreen: View {
         // The chapters come once the video is playing, so they never hold it up.
         .task(id: stream != nil) {
             guard stream != nil else { return }
+            collaborators = []
             guard let page = try? await model.music.watchPage(current.video.id), !Task.isCancelled else { return }
             chapters = page.chapters
             pageChannel = page.video.channel
+            collaborators = page.collaborators
             let offered = model.library.offerable(page.related.videos)
             suggested = offered.first { $0.id == page.autoplayId } ?? offered.first
         }
+    }
+
+    /// The video's channel, or both of a collaboration.
+    private var channels: [ChannelRef] {
+        if collaborators.count > 1 { return collaborators }
+        let own = current.video.channel
+        return [own?.id != nil ? own : pageChannel ?? own].compactMap { $0 }
     }
 
     /// The video ended: what an iPhone lined up starts at once, then the next of the playlist. With
@@ -163,7 +174,7 @@ private struct TVPlayerView: UIViewControllerRepresentable {
     let video: Video
     let start: TimeInterval
     let chapters: [VideoChapter]
-    let channel: ChannelRef?
+    let channels: [ChannelRef]
     let model: TVModel
     let control: TVPlayerControl
     let speed: Float
@@ -195,7 +206,7 @@ private struct TVPlayerView: UIViewControllerRepresentable {
 
     func updateUIViewController(_ controller: AVPlayerViewController, context: Context) {
         context.coordinator.show(chapters, videoDuration: video.duration)
-        context.coordinator.name(channel?.name)
+        context.coordinator.name(channels.map(\.name).formatted(.list(type: .and)))
         // A switch on the player's own bar, beside its audio and subtitle buttons.
         let keep = UIAction(title: isKeptOut ? "Not in History" : "Keep Out of History",
                             image: UIImage(systemName: isKeptOut ? "eye.slash.fill" : "eye"),
@@ -216,15 +227,23 @@ private struct TVPlayerView: UIViewControllerRepresentable {
             coordinator?.saveMoment(of: video, in: model)
         }
         // Only a channel with an id has a page to go to.
-        let visit = channel.flatMap { channel in
-            channel.id.map { id in
-                UIAction(title: "Go to Channel", image: UIImage(systemName: "person.crop.circle")) { [model] _ in
-                    model.channelAfterPlayer = .channel(channel, id: id)
-                    model.playRequest = nil
-                }
+        // The bar draws every button's image in one colour, so these are symbols, not the avatars.
+        let linked = channels.filter { $0.id != nil }
+        func visit(_ channel: ChannelRef, title: String, image: UIImage?) -> UIAction {
+            UIAction(title: title, image: image) { [model] _ in
+                guard let id = channel.id else { return }
+                model.channelAfterPlayer = .channel(channel, id: id)
+                model.playRequest = nil
             }
         }
-        controller.transportBarCustomMenuItems = [visit, transcript, save, speeds, keep].compactMap { $0 }
+        // One channel is a button; a collaboration is a menu of its channels.
+        let channelItem: UIMenuElement? = if linked.count > 1 {
+            UIMenu(title: "Channels", image: UIImage(systemName: "person.2"),
+                   children: linked.map { visit($0, title: $0.name, image: UIImage(systemName: "person.crop.circle")) })
+        } else {
+            linked.first.map { visit($0, title: "Go to Channel", image: UIImage(systemName: "person.crop.circle")) }
+        }
+        controller.transportBarCustomMenuItems = [channelItem, transcript, save, speeds, keep].compactMap { $0 }
     }
 
     private static let speeds: [Float] = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2]

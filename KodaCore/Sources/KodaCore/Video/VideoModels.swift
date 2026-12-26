@@ -235,6 +235,8 @@ public struct WatchPage: Sendable {
     public var related: VideoPage
     /// The video's chapters, in order; empty when it has none.
     public var chapters: [VideoChapter] = []
+    /// Every channel of a video made by several, the first being `video.channel`; empty otherwise.
+    public var collaborators: [ChannelRef] = []
     /// The description again with the links and times YouTube marked in it.
     public var richDescription = RichText()
 

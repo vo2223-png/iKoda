@@ -79,12 +79,14 @@ import Testing
     }
 
     /// A collaboration names no single owner; the trimmed shape of one seen on a watch page.
-    @Test func watchPageReadsTheFirstOfSeveralCollaborators() throws {
+    @Test func watchPageReadsEveryCollaborator() throws {
         func item(_ name: String, _ id: String) -> String {
             #"{"listItemViewModel":{"title":{"content":"\#(name)","commandRuns":[{"onTap":{"innertubeCommand":{"browseEndpoint":{"browseId":"\#(id)"}}}}]},"leadingAccessory":{"avatarViewModel":{"image":{"sources":[{"url":"https://yt3.example/\#(id)"}]}}}}}"#
         }
         let json = #"{"contents":[{"videoPrimaryInfoRenderer":{"title":{"simpleText":"A Lecture"}}},{"videoSecondaryInfoRenderer":{"owner":{"videoOwnerRenderer":{"attributedTitle":{"content":"One and Two"},"navigationEndpoint":{"showDialogCommand":{"items":[\#(item("One", "UC1")),\#(item("Two", "UC2"))]}}}}}}]}"#
-        let channel = try #require(VideoPages.watch(try JSON(data: Data(json.utf8)), id: "v")?.video.channel)
+        let page = try #require(VideoPages.watch(try JSON(data: Data(json.utf8)), id: "v"))
+        #expect(page.collaborators.map(\.name) == ["One", "Two"])
+        let channel = try #require(page.video.channel)
         #expect(channel.name == "One")
         #expect(channel.id == "UC1")
         #expect(channel.avatar?.url.absoluteString == "https://yt3.example/UC1")

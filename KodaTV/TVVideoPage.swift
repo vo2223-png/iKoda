@@ -52,7 +52,9 @@ struct TVVideoPage: View {
     /// The channel from the card it was opened from, the count and date from the page's own details.
     private var byline: String {
         let known = page?.video ?? video
-        return [video.channel?.name ?? known.channel?.name, known.views ?? video.views, known.published ?? video.published]
+        let together = page?.collaborators.map(\.name) ?? []
+        let name = together.count > 1 ? together.formatted(.list(type: .and)) : video.channel?.name ?? known.channel?.name
+        return [name, known.views ?? video.views, known.published ?? video.published]
             .compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: " · ")
     }
 
@@ -145,7 +147,13 @@ struct TVVideoPage: View {
         if channel?.id != nil || canSave {
             HStack(spacing: 24) {
                 if let channel, let id = channel.id {
-                    TVChannelLink(channel: channel, id: id, subscribers: page?.subscribers)
+                    if let together = page?.collaborators, together.count > 1 {
+                        ForEach(together, id: \.self) { one in
+                            if let id = one.id { TVChannelLink(channel: one, id: id, subscribers: nil) }
+                        }
+                    } else {
+                        TVChannelLink(channel: channel, id: id, subscribers: page?.subscribers)
+                    }
                     TVSubscribeButton(channel: channel, pageSubscribed: page?.isSubscribed)
                 }
                 if let page { TVLikeButton(video: video, page: page) }

@@ -33,16 +33,15 @@ enum VideoPages {
     }
 
     /// A video by several channels names no one owner, only a "Collaborators" list behind the
-    /// byline. The first listed stands for the video. Nil for an ordinary video.
-    private static func collaborator(_ owner: JSON) -> ChannelRef? {
-        for item in owner["navigationEndpoint"].objects("listItemViewModel") {
+    /// byline. Empty for an ordinary video.
+    private static func collaborators(_ owner: JSON) -> [ChannelRef] {
+        owner["navigationEndpoint"].objects("listItemViewModel").compactMap { item in
             let title = item["title"]
-            guard let id = title.first("browseEndpoint")["browseId"].nonEmpty, let name = title["content"].string else { continue }
+            guard let id = title.first("browseEndpoint")["browseId"].nonEmpty, let name = title["content"].string else { return nil }
             let avatar = item["leadingAccessory"]["avatarViewModel"]["image"]["sources"][0]
             return ChannelRef(id: id, name: name, avatar: avatar["url"].string.flatMap(URL.imageURL)
                 .map { Artwork(url: $0, width: 88, height: 88) })
         }
-        return nil
     }
 
     static func watch(_ root: JSON, id: String) -> WatchPage? {
@@ -51,8 +50,9 @@ enum VideoPages {
         let title = primary["title"].text
         guard !title.isEmpty else { return nil }
         let owner = secondary["owner"]["videoOwnerRenderer"]
+        let together = collaborators(owner)
         let channel = owner.exists
-            ? collaborator(owner) ?? ChannelRef(id: owner["navigationEndpoint"]["browseEndpoint"]["browseId"].nonEmpty,
+            ? together.first ?? ChannelRef(id: owner["navigationEndpoint"]["browseEndpoint"]["browseId"].nonEmpty,
                                                 name: owner["title"].text, avatar: owner["thumbnail"].bestThumbnail)
             : nil
         let channelId = channel?.id
@@ -63,7 +63,7 @@ enum VideoPages {
         let related = root.first("twoColumnWatchNextResults")["secondaryResults"]["secondaryResults"]["results"]
         let comments = root.objects("engagementPanelSectionListRenderer")
             .first { $0["panelIdentifier"].string == "engagement-panel-comments-section" } ?? .null
-        return WatchPage(
+        var page = WatchPage(
             video: video,
             viewCount: counts["viewCount"].text.nonEmptyString,
             date: primary["dateText"].text.nonEmptyString,
@@ -80,6 +80,8 @@ enum VideoPages {
             chapters: chapters(root),
             richDescription: RichText(secondary["attributedDescription"])
         )
+        page.collaborators = together
+        return page
     }
 
     /// The count on the video's own like button for each rating. A creator hiding it leaves the
