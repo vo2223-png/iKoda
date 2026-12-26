@@ -32,16 +32,30 @@ enum VideoPages {
         return VideoPage()
     }
 
+    /// A video by several channels names no one owner, only a "Collaborators" list behind the
+    /// byline. The first listed stands for the video. Nil for an ordinary video.
+    private static func collaborator(_ owner: JSON) -> ChannelRef? {
+        for item in owner["navigationEndpoint"].objects("listItemViewModel") {
+            let title = item["title"]
+            guard let id = title.first("browseEndpoint")["browseId"].nonEmpty, let name = title["content"].string else { continue }
+            let avatar = item["leadingAccessory"]["avatarViewModel"]["image"]["sources"][0]
+            return ChannelRef(id: id, name: name, avatar: avatar["url"].string.flatMap(URL.imageURL)
+                .map { Artwork(url: $0, width: 88, height: 88) })
+        }
+        return nil
+    }
+
     static func watch(_ root: JSON, id: String) -> WatchPage? {
         let primary = root.first("videoPrimaryInfoRenderer")
         let secondary = root.first("videoSecondaryInfoRenderer")
         let title = primary["title"].text
         guard !title.isEmpty else { return nil }
         let owner = secondary["owner"]["videoOwnerRenderer"]
-        let channelId = owner["navigationEndpoint"]["browseEndpoint"]["browseId"].nonEmpty
         let channel = owner.exists
-            ? ChannelRef(id: channelId, name: owner["title"].text, avatar: owner["thumbnail"].bestThumbnail)
+            ? collaborator(owner) ?? ChannelRef(id: owner["navigationEndpoint"]["browseEndpoint"]["browseId"].nonEmpty,
+                                                name: owner["title"].text, avatar: owner["thumbnail"].bestThumbnail)
             : nil
+        let channelId = channel?.id
         let counts = primary["viewCount"]["videoViewCountRenderer"]
         let isLive = counts["isLive"].bool == true
         let video = Video(id: id, title: title, channel: channel, views: counts["shortViewCount"].text.nonEmptyString,

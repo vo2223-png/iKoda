@@ -28,6 +28,8 @@ struct TVPlayerScreen: View {
     @State private var current: TVPlayRequest
     @State private var stream: VideoStream?
     @State private var chapters: [VideoChapter] = []
+    /// The page's channel, for a video whose card didn't say or had no id to open.
+    @State private var pageChannel: ChannelRef?
     @State private var failure: String?
     /// What YouTube would play next, for when nothing is queued.
     @State private var suggested: Video?
@@ -40,11 +42,21 @@ struct TVPlayerScreen: View {
         _current = State(initialValue: request)
     }
 
+    /// Why a video won't play, in words; YouTube's own when it gave any.
+    private static func message(for error: Error) -> String {
+        switch error as? MusicError {
+        case .unplayable(let reason): reason ?? "This video isn't available."
+        case .network: "Couldn't connect. Check your connection and try again."
+        case .botCheck, .rateLimited: "YouTube is refusing this request right now. Try again in a little while."
+        default: "This video couldn't be played."
+        }
+    }
+
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
             if let stream {
-                TVPlayerView(stream: stream, video: current.video, start: current.start, chapters: chapters, model: model, control: control, speed: model.playbackSpeed, isKeptOut: model.isKeptOut(current.video), onToggleHistory: {
+                TVPlayerView(stream: stream, video: current.video, start: current.start, chapters: chapters, channel: current.video.channel?.id != nil ? current.video.channel : pageChannel ?? current.video.channel, model: model, control: control, speed: model.playbackSpeed, isKeptOut: model.isKeptOut(current.video), onToggleHistory: {
                     let keeps = !model.isKeptOut(current.video)
                     model.setKeptOut(keeps, current.video)
                     if keeps { handoff.end() }
@@ -76,7 +88,7 @@ struct TVPlayerScreen: View {
                 stream = try await model.stream(for: current.video.id)
                 await model.startedWatching(current.video)
             } catch {
-                failure = error.localizedDescription
+                failure = Self.message(for: error)
             }
         }
         .task(id: current.id) {
@@ -90,6 +102,7 @@ struct TVPlayerScreen: View {
             guard stream != nil else { return }
             guard let page = try? await model.music.watchPage(current.video.id), !Task.isCancelled else { return }
             chapters = page.chapters
+            pageChannel = page.video.channel
             let offered = model.library.offerable(page.related.videos)
             suggested = offered.first { $0.id == page.autoplayId } ?? offered.first
         }
@@ -115,6 +128,7 @@ struct TVPlayerScreen: View {
         request.queue = queue
         stream = nil
         chapters = []
+        pageChannel = nil
         suggested = nil
         failure = nil
         control = TVPlayerControl()
@@ -127,6 +141,7 @@ private struct TVPlayerView: UIViewControllerRepresentable {
     let video: Video
     let start: TimeInterval
     let chapters: [VideoChapter]
+    let channel: ChannelRef?
     let model: TVModel
     let control: TVPlayerControl
     let speed: Float
@@ -158,6 +173,7 @@ private struct TVPlayerView: UIViewControllerRepresentable {
 
     func updateUIViewController(_ controller: AVPlayerViewController, context: Context) {
         context.coordinator.show(chapters, videoDuration: video.duration)
+        context.coordinator.name(channel?.name)
         // A switch on the player's own bar, beside its audio and subtitle buttons.
         let keep = UIAction(title: isKeptOut ? "Not in History" : "Keep Out of History",
                             image: UIImage(systemName: isKeptOut ? "eye.slash.fill" : "eye"),
@@ -174,7 +190,19 @@ private struct TVPlayerView: UIViewControllerRepresentable {
                 control.setSpeed(value)
             }
         })
-        controller.transportBarCustomMenuItems = [transcript, speeds, keep]
+        let save = UIAction(title: "Save Moment", image: UIImage(systemName: "bookmark")) { [weak coordinator, model, video] _ in
+            coordinator?.saveMoment(of: video, in: model)
+        }
+        // Only a channel with an id has a page to go to.
+        let visit = channel.flatMap { channel in
+            channel.id.map { id in
+                UIAction(title: "Go to Channel", image: UIImage(systemName: "person.crop.circle")) { [model] _ in
+                    model.channelAfterPlayer = .channel(channel, id: id)
+                    model.playRequest = nil
+                }
+            }
+        }
+        controller.transportBarCustomMenuItems = [visit, transcript, save, speeds, keep].compactMap { $0 }
     }
 
     private static let speeds: [Float] = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2]
@@ -196,6 +224,8 @@ private struct TVPlayerView: UIViewControllerRepresentable {
         private var shownChapters: [VideoChapter] = []
         private var chapterPictures: Task<Void, Never>?
         private var wayBack: Task<Void, Never>?
+        private var captioned: VideoChapter?
+        private var channelName: String?
         weak var controller: AVPlayerViewController?
 
         init(control: TVPlayerControl, onProgress: @escaping (TimeInterval, TimeInterval) -> Void, onFinish: @escaping () -> Video?, onNext: @escaping (Video) -> Void) {
@@ -215,6 +245,7 @@ private struct TVPlayerView: UIViewControllerRepresentable {
                 MainActor.assumeIsolated {
                     guard let self, let item = self.player?.currentItem else { return }
                     self.control.tick(time.seconds, duration: item.duration.seconds)
+                    self.caption(at: time.seconds, on: item)
                 }
             }
             ended = NotificationCenter.default.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: player.currentItem, queue: .main) { [weak self] _ in
@@ -229,6 +260,53 @@ private struct TVPlayerView: UIViewControllerRepresentable {
                 }
             } else {
                 player.play()
+            }
+        }
+
+        func name(_ channel: String?) {
+            guard channel != channelName else { return }
+            channelName = channel
+            if let item = player?.currentItem { showCaption(on: item) }
+        }
+
+        /// The channel and the chapter being played, in the small line by the title.
+        private func showCaption(on item: AVPlayerItem) {
+            var parts = [channelName].compactMap { $0?.isEmpty == false ? $0 : nil }
+            if let captioned, let index = shownChapters.firstIndex(of: captioned) {
+                parts.append("Chapter \(index + 1) of \(shownChapters.count) · \(captioned.title)")
+            }
+            let line = AVMutableMetadataItem()
+            line.identifier = .iTunesMetadataTrackSubTitle
+            line.value = parts.joined(separator: " · ") as NSString
+            line.extendedLanguageTag = "und"
+            item.externalMetadata = item.externalMetadata.filter { $0.identifier != .iTunesMetadataTrackSubTitle } + (parts.isEmpty ? [] : [line])
+        }
+
+        private func caption(at seconds: TimeInterval, on item: AVPlayerItem) {
+            guard let chapter = VideoChapter.current(in: shownChapters, at: seconds), chapter != captioned else { return }
+            captioned = chapter
+            showCaption(on: item)
+        }
+
+        /// Keeps the passage being spoken, or where the video is when it has no captions.
+        func saveMoment(of video: Video, in model: TVModel) {
+            let time = control.now
+            Task { [weak self] in
+                let transcript = try? await model.liveTranscript(of: video)
+                let paragraph = transcript.flatMap { text in text.paragraphIndex(at: time).map { text.paragraphs[$0] } }
+                model.library.saveMoment(video, at: paragraph?.start ?? time, quote: paragraph?.text ?? self?.captioned?.title ?? video.title)
+                model.touch()
+                self?.confirmSaved()
+            }
+        }
+
+        private func confirmSaved() {
+            wayBack?.cancel()
+            controller?.contextualActions = [UIAction(title: "Moment Saved", image: UIImage(systemName: "checkmark")) { _ in }]
+            wayBack = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(3))
+                guard !Task.isCancelled else { return }
+                self?.controller?.contextualActions = []
             }
         }
 

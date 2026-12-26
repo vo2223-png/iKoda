@@ -65,7 +65,6 @@ struct TVVideoPage: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .focusSection()
                 account
-                summary
                 if let comments, let token = page?.commentsToken {
                     TVCommentsSection(model: comments, count: page?.commentCount)
                         .id(token)
@@ -74,6 +73,7 @@ struct TVVideoPage: View {
                 if !related.isEmpty { TVShelfRow(title: "Up Next", videos: related) }
             }
             .padding(.horizontal, 60).padding(.vertical, 30)
+            .background(alignment: .topTrailing) { TVBackdrop(video: known).padding(.trailing, -80).padding(.top, -90) }
         }
         .defaultFocus($primaryFocused, true)
         .task { await model.loadSubscriptions() }
@@ -86,13 +86,10 @@ struct TVVideoPage: View {
     }
 
     private var header: some View {
-        HStack(alignment: .top, spacing: 60) {
-            TVThumbnail(video: video, fraction: model.fraction(of: video))
-                .frame(width: 780)
-            VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 16) {
                 Text(video.title).font(.tv(.title2)).fontWeight(.semibold).lineLimit(3).fixedSize(horizontal: false, vertical: true)
                 Text(byline).font(.tv(.callout)).foregroundStyle(.secondary)
-                if let text = page?.description, !text.isEmpty {
+                if digest == nil, let text = page?.description, !text.isEmpty {
                     Text(text).font(.tv(.caption)).foregroundStyle(.secondary).lineLimit(4)
                 }
                 HStack(spacing: 20) {
@@ -136,8 +133,10 @@ struct TVVideoPage: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .focusSection()
-            }
+                summary.padding(.top, 20)
         }
+        .frame(width: 960, alignment: .leading)
+        .frame(minHeight: 620, alignment: .top)
     }
 
     /// The channel and what the account does with the video: Subscribe, Like, Save.
@@ -159,35 +158,37 @@ struct TVVideoPage: View {
         }
     }
 
+    /// The summary as places to start playing from, then in words.
     @ViewBuilder private var summary: some View {
         VStack(alignment: .leading, spacing: 20) {
             if let digest, !digest.summary.isEmpty {
                 HStack(spacing: 16) {
-                    Text("Summary").font(.tv(.title3)).fontWeight(.semibold)
+                    Text(digest.points.isEmpty ? "Summary" : "What’s in It").font(.tv(.headline, bold: true))
                     Text(digest.topic)
                         .font(.tv(.caption)).fontWeight(.medium)
                         .padding(.horizontal, 14).padding(.vertical, 5)
                         .background(.white.opacity(0.12), in: .capsule)
                 }
-                Text(digest.summary).font(.tv(.body)).frame(maxWidth: 1400, alignment: .leading)
                 if !digest.points.isEmpty {
-                    VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 4) {
                         ForEach(digest.points, id: \.self) { point in
                             Button { model.playRequest = TVPlayRequest(video: video, start: point.start) } label: {
                                 HStack(alignment: .top, spacing: 24) {
-                                    Text(clock(point.start)).monospacedDigit().foregroundStyle(.secondary).frame(width: 90, alignment: .leading)
+                                    Text(clock(point.start)).monospacedDigit().foregroundStyle(.secondary).frame(width: 100, alignment: .leading)
                                     Text(point.text).multilineTextAlignment(.leading)
                                     Spacer(minLength: 0)
                                 }
-                                .frame(maxWidth: 1400)
+                                .font(.tv(.callout))
                             }
-                            .buttonStyle(.card)
+                            .buttonStyle(TVRowStyle())
                         }
                     }
+                    .focusSection()
                 }
+                Text(digest.summary).font(.tv(.callout)).foregroundStyle(.secondary)
             }
             summaryAction
-            if let failure { Text(failure).font(.tv(.caption)).foregroundStyle(.secondary).frame(maxWidth: 1400, alignment: .leading) }
+            if let failure { Text(failure).font(.tv(.caption)).foregroundStyle(.secondary) }
         }
     }
 
@@ -195,7 +196,7 @@ struct TVVideoPage: View {
         if model.activeProvider == nil {
             if digest == nil {
                 Text(TVModel.SummaryFailure.noProvider.errorDescription ?? "")
-                    .font(.tv(.caption)).foregroundStyle(.secondary).frame(maxWidth: 1400, alignment: .leading)
+                    .font(.tv(.caption)).foregroundStyle(.secondary)
             }
         } else {
             Button {

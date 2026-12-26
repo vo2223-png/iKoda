@@ -89,11 +89,20 @@ actor StreamResolver {
         return stream
     }
 
+    /// A "sign in" answer that is about the video (age, members, private) rather than the bot
+    /// check, whose wording asks to confirm "you're not a bot". Asked for in English.
+    static func restriction(_ reason: String?) -> String? {
+        reason.flatMap { $0.localizedCaseInsensitiveContains("not a bot") ? nil : $0 }
+    }
+
     /// Nil for the bot check's two signatures: LOGIN_REQUIRED, and OK with nothing to stream.
     private func videoAttempt(_ videoId: String, token: String) async throws -> VideoStream? {
         let root = try await player(videoId, token: token)
         let status = root["playabilityStatus"]["status"].string ?? ""
-        if status == "LOGIN_REQUIRED" { return nil }
+        if status == "LOGIN_REQUIRED" {
+            if let reason = Self.restriction(root["playabilityStatus"]["reason"].nonEmpty) { throw MusicError.unplayable(reason) }
+            return nil
+        }
         if !status.isEmpty, status != "OK" {
             throw MusicError.unplayable(root["playabilityStatus"]["reason"].nonEmpty)
         }

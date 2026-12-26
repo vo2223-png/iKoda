@@ -23,6 +23,11 @@ struct TVHomeView: View {
     @State private var failure: String?
     @State private var isLoading = true
     @State private var watchLater: [Video] = []
+    @State private var focused: Video?
+    /// The focused video once the remote rests on it, so passing over a row doesn't load every picture.
+    @State private var spotlit: Video?
+
+    private var hero: Video? { spotlit ?? unfinished.first { !$0.title.isEmpty } ?? shelves.first?.videos.first }
 
     private var unfinished: [Video] {
         model.library.watched.filter { model.resumePoint(of: $0) != nil }.prefix(12).map { $0 }
@@ -30,6 +35,8 @@ struct TVHomeView: View {
 
     var body: some View {
         NavigationStack {
+            VStack(alignment: .leading, spacing: 0) {
+            spotlightText
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 20) {
                     if !unfinished.isEmpty { TVShelfRow(title: "Continue Watching", videos: unfinished) }
@@ -50,9 +57,20 @@ struct TVHomeView: View {
                 }
                 .padding(.horizontal, 60)
             }
+            .environment(\.tvSpotlight) { focused = $0 }
+            }
+            .background { TVBackdrop(video: hero).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).ignoresSafeArea() }
+        }
+        .task(id: focused?.id) {
+            guard let focused else { return }
+            try? await Task.sleep(for: .milliseconds(200))
+            guard !Task.isCancelled else { return }
+            spotlit = focused
         }
         .task(id: model.roster.activeID) {
             watchLater = []
+            focused = nil
+            spotlit = nil
             await load()
         }
         .task(id: Personal(profile: model.roster.activeID, favorites: model.library.favoriteChannels)) {
@@ -62,6 +80,24 @@ struct TVHomeView: View {
             if model.library.smartLists.contains(where: { $0.pinned == true }) { await model.reloadReadVideos() }
             watchLater = model.hasAccount ? await model.loadWatchLater() ?? [] : []
         }
+    }
+
+    /// Who the focused video is by, what is left of it, and what it says when it was summarized.
+    private var spotlightText: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if let video = hero {
+                Text(video.title).font(.tv(.title)).fontWeight(.bold).lineLimit(2)
+                let left = model.resumePoint(of: video).flatMap { at in video.duration.map { "\(max(1, Int(($0 - at) / 60))) min left" } }
+                Text([video.channel?.name, left ?? video.views, video.published].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: "  ·  "))
+                    .font(.tv(.callout)).foregroundStyle(.secondary).lineLimit(1)
+                if let summary = model.digests[video.id]?.summary, !summary.isEmpty {
+                    Text(summary).font(.tv(.callout)).lineLimit(2)
+                }
+            }
+        }
+        .frame(width: 940, height: 320, alignment: .bottomLeading)
+        .padding(.leading, 68).padding(.bottom, 40)
+        .accessibilityElement(children: .combine)
     }
 
     /// What the personal rows are read again for.

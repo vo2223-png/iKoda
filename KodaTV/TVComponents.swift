@@ -72,6 +72,11 @@ struct TVThumbnail: View {
     }
 }
 
+extension EnvironmentValues {
+    /// Set where the focused video fills the screen: cards are then only their picture, and tell which one has the focus.
+    @Entry var tvSpotlight: ((Video) -> Void)? = nil
+}
+
 /// A video as a card the remote can focus; selecting it plays the video, and holding Select (or
 /// pressing Play/Pause) opens its page.
 struct TVVideoCard: View {
@@ -83,6 +88,8 @@ struct TVVideoCard: View {
     @Environment(TVModel.self) private var model
     /// When a hold last opened the page.
     @State private var heldAt = Date.distantPast
+    @Environment(\.tvSpotlight) private var spotlight
+    @FocusState private var isFocused: Bool
 
     var body: some View {
         Button {
@@ -104,7 +111,7 @@ struct TVVideoCard: View {
                                 .accessibilityHidden(true)
                         }
                     }
-                VStack(alignment: .leading, spacing: 6) {
+                if spotlight == nil { VStack(alignment: .leading, spacing: 6) {
                     // A space keeps the lines of a text that isn't known, so every card is as high.
                     Text(video.title.isEmpty ? " " : video.title)
                         .font(.tv(.callout)).fontWeight(.medium)
@@ -115,11 +122,14 @@ struct TVVideoCard: View {
                         .font(.tv(.caption)).foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
-                .padding(.horizontal, 16).padding(.bottom, 16)
+                .padding(.horizontal, 16).padding(.bottom, 16) }
             }
             .frame(width: TVTheme.cardWidth, alignment: .leading)
         }
         .buttonStyle(.card)
+        .focused($isFocused)
+        .onChange(of: isFocused) { if isFocused { spotlight?(video) } }
+        .accessibilityLabel([video.title, video.byline].filter { !$0.isEmpty }.joined(separator: ", "))
         // Holding Select, or pressing Play/Pause, opens the video's page: Resume or Play, the summary,
         // the transcript, comments. The button takes Select for itself, so its own long-press
         // modifier never fired; a gesture alongside it does.
@@ -143,7 +153,7 @@ struct TVShelfRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Text(title).font(.tv(.title3)).fontWeight(.semibold).padding(.leading, 8)
+            Text(title).font(.tv(.title3)).fontWeight(.semibold).lineLimit(1).padding(.leading, 8)
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: 40) {
                     ForEach(videos) { TVVideoCard(video: $0, caption: captions[$0.id]) }
@@ -213,5 +223,25 @@ struct TVEmptyPage: View {
             Button("Go Back") { dismiss() }
         }
         .frame(maxWidth: .infinity, minHeight: 400)
+    }
+}
+
+/// A focused row lifts onto a light card, its text turning dark.
+struct TVRowStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { Card(configuration: configuration) }
+
+    private struct Card: View {
+        let configuration: Configuration
+        @Environment(\.isFocused) private var focused
+        @Environment(TVModel.self) private var model
+
+        var body: some View {
+            configuration.label
+                .padding(.horizontal, 20).padding(.vertical, 14)
+                .environment(\.colorScheme, focused ? .light : .dark)
+                .background(focused ? model.accent.color : .clear, in: .rect(cornerRadius: 20))
+                .scaleEffect(configuration.isPressed ? 0.98 : focused ? 1.03 : 1)
+                .animation(.smooth(duration: 0.2), value: focused)
+        }
     }
 }

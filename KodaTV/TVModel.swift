@@ -53,6 +53,15 @@ final class TVModel {
 
     /// A channel or playlist opened from Search. Over the tabs, as anything pushed there lies under the keyboard.
     var searchScreen: TVPageScreen?
+    /// A channel asked for from the player, shown once the player has closed.
+    var channelAfterPlayer: TVPageScreen?
+
+    /// Over the video's page when there is one, otherwise over the tabs.
+    func showChannelAfterPlayer() {
+        guard let screen = channelAfterPlayer else { return }
+        channelAfterPlayer = nil
+        if pageVideo != nil { pageScreen = screen } else { searchScreen = screen }
+    }
 
     /// What an iPhone lined up to play after what is on (`TVRemoteControl.swift`).
     var queue: [Video] = []

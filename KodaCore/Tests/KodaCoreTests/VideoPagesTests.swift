@@ -78,6 +78,18 @@ import Testing
         #expect(page.related.continuation != nil)
     }
 
+    /// A collaboration names no single owner; the trimmed shape of one seen on a watch page.
+    @Test func watchPageReadsTheFirstOfSeveralCollaborators() throws {
+        func item(_ name: String, _ id: String) -> String {
+            #"{"listItemViewModel":{"title":{"content":"\#(name)","commandRuns":[{"onTap":{"innertubeCommand":{"browseEndpoint":{"browseId":"\#(id)"}}}}]},"leadingAccessory":{"avatarViewModel":{"image":{"sources":[{"url":"https://yt3.example/\#(id)"}]}}}}}"#
+        }
+        let json = #"{"contents":[{"videoPrimaryInfoRenderer":{"title":{"simpleText":"A Lecture"}}},{"videoSecondaryInfoRenderer":{"owner":{"videoOwnerRenderer":{"attributedTitle":{"content":"One and Two"},"navigationEndpoint":{"showDialogCommand":{"items":[\#(item("One", "UC1")),\#(item("Two", "UC2"))]}}}}}}]}"#
+        let channel = try #require(VideoPages.watch(try JSON(data: Data(json.utf8)), id: "v")?.video.channel)
+        #expect(channel.name == "One")
+        #expect(channel.id == "UC1")
+        #expect(channel.avatar?.url.absoluteString == "https://yt3.example/UC1")
+    }
+
     @Test func channelPageReadsTheHeaderAndItsVideos() throws {
         let page = try #require(VideoPages.channel(try fixture("web-channel-videos"), id: "UCSJ4gkVC6NrvII8umztf0Ow"))
         #expect(page.channel.name == "Lofi Girl")
@@ -179,5 +191,14 @@ import Testing
         let reloaded = Library(directory: dir)
         #expect(reloaded.watched.map(\.id) == ["a"])
         #expect(reloaded.videoProgress["b"] == nil)
+    }
+}
+
+@Suite struct StreamRestrictionTests {
+    @Test func aRestrictionKeepsYouTubesReasonAndTheBotCheckDoesNot() {
+        #expect(StreamResolver.restriction("Sign in to confirm your age") == "Sign in to confirm your age")
+        #expect(StreamResolver.restriction("This video is private") == "This video is private")
+        #expect(StreamResolver.restriction("Sign in to confirm you’re not a bot") == nil)
+        #expect(StreamResolver.restriction(nil) == nil)
     }
 }

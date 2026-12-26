@@ -9,6 +9,11 @@ struct TVSearchView: View {
         var filters = VideoSearchFilters()
     }
 
+    private struct Moment: Hashable {
+        let video: Video
+        let passage: IndexedTranscript.Passage
+    }
+
     @Environment(TVModel.self) private var model
     @State private var query = ""
     @State private var filters = VideoSearchFilters()
@@ -26,8 +31,8 @@ struct TVSearchView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 20) {
-                if done != nil { filterBar }
                 if !hits.isEmpty { inYourVideos }
+                if done != nil { filterBar }
                 if let results, !results.isEmpty {
                     if !results.channels.isEmpty { channels(results.channels) }
                     if !results.playlists.isEmpty {
@@ -131,25 +136,54 @@ struct TVSearchView: View {
 
     /// Above YouTube's results: what was said, in the videos whose transcripts were opened here.
     private var inYourVideos: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            Label("In Your Videos", systemImage: "text.magnifyingglass").font(.tv(.title3)).fontWeight(.semibold).padding(.leading, 8)
-            ForEach(hits.prefix(6)) { hit in
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(hit.video.title).font(.tv(.callout)).fontWeight(.medium).lineLimit(1)
-                    ForEach(hit.passages, id: \.self) { passage in
-                        Button { model.playRequest = TVPlayRequest(video: hit.video, start: passage.start) } label: {
-                            HStack(alignment: .top, spacing: 30) {
-                                Text(clock(passage.start)).monospacedDigit().foregroundStyle(.secondary).frame(width: 100, alignment: .leading)
-                                Text(passage.text).lineLimit(2).multilineTextAlignment(.leading)
+        let moments = Array(hits.flatMap { hit in hit.passages.map { Moment(video: hit.video, passage: $0) } }.prefix(12))
+        return VStack(alignment: .leading, spacing: 18) {
+            heading("Said in Your Videos")
+            ScrollView(.horizontal) {
+                LazyHStack(alignment: .top, spacing: 40) {
+                    ForEach(moments, id: \.self) { moment in
+                        Button { model.playRequest = TVPlayRequest(video: moment.video, start: moment.passage.start) } label: {
+                            HStack(spacing: 28) {
+                                TVThumbnail(video: moment.video).frame(width: 300, height: 169)
+                                VStack(alignment: .leading, spacing: 12) {
+                                    Text(excerpt(moment.passage.text)).font(.tv(.callout)).lineLimit(3).multilineTextAlignment(.leading)
+                                    Spacer(minLength: 0)
+                                    Text("\(moment.video.channel?.name ?? moment.video.title) · \(clock(moment.passage.start))")
+                                        .font(.tv(.caption)).foregroundStyle(.secondary).lineLimit(1)
+                                }
                                 Spacer(minLength: 0)
                             }
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(22)
+                            .frame(width: 800, height: 240)
                         }
                         .buttonStyle(.card)
                     }
                 }
+                .padding(.vertical, 30).padding(.horizontal, 8)
+            }
+            .scrollClipDisabled()
+            .focusSection()
+        }
+    }
+
+    /// The words around the first one found, each of the searched words in the accent colour.
+    private func excerpt(_ text: String) -> AttributedString {
+        let words = (done?.text ?? "").split(separator: " ").map(String.init)
+        let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
+        var shown = text
+        if let first = words.compactMap({ text.range(of: $0, options: options)?.lowerBound }).min(),
+           let from = text.index(first, offsetBy: -40, limitedBy: text.startIndex), from > text.startIndex {
+            shown = "…" + text[from...].drop { !$0.isWhitespace }.drop { $0.isWhitespace }
+        }
+        var marked = AttributedString("“\(shown)”")
+        for word in words {
+            var start = marked.startIndex
+            while let range = marked[start...].range(of: word, options: options) {
+                marked[range].foregroundColor = model.accent.color
+                start = range.upperBound
             }
         }
+        return marked
     }
 
     // MARK: Searching

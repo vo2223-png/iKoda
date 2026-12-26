@@ -22,7 +22,7 @@ private struct TVPlayerCover: ViewModifier {
         content.fullScreenCover(item: Binding(
             get: { model.topLayer == layer ? model.playRequest : nil },
             set: { if $0 == nil { model.playRequest = nil } }
-        )) { TVPlayerScreen(request: $0).id($0.id) }
+        ), onDismiss: model.showChannelAfterPlayer) { TVPlayerScreen(request: $0).id($0.id) }
     }
 }
 

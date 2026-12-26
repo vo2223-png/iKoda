@@ -98,6 +98,10 @@ struct TVTranscriptSheet: View {
                     .frame(maxWidth: .infinity).padding(.bottom, 24)
                     .focusSection()
                     .transition(.opacity)
+                } else {
+                    Text("Hold Select to save a moment")
+                        .font(.tv(.caption2)).foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity).padding(.bottom, 24)
                 }
             }
             .animation(.smooth, value: follows)
@@ -165,7 +169,7 @@ struct TVTranscriptSheet: View {
             TVTranscriptRow(paragraph: paragraph, place: place, isWordTimed: isWordTimed, control: control)
                 .opacity(skipped ? 0.45 : 1)
         }
-        .buttonStyle(TVTranscriptRowStyle())
+        .buttonStyle(TVRowStyle())
         .contextMenu {
             Button("Save Moment", systemImage: "bookmark") { keep(paragraph) }
         }
@@ -188,7 +192,10 @@ struct TVTranscriptSheet: View {
         let paragraph = current.flatMap { transcript.paragraphs.indices.contains($0) ? transcript.paragraphs[$0] : nil }
         let done = paragraph.map { saved == $0.start } ?? false
         return VStack(alignment: .leading, spacing: 16) {
-            Text("Transcript").font(.tv(.headline, bold: true))
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Transcript").font(.tv(.headline, bold: true))
+                Text(video.title).font(.tv(.caption)).foregroundStyle(.secondary).lineLimit(1)
+            }
             HStack(spacing: 20) {
                 Button(done ? "Saved" : "Save Moment", systemImage: done ? "checkmark" : "bookmark") {
                     if let paragraph { keep(paragraph) }
@@ -363,24 +370,4 @@ private struct TVTranscriptRow: View {
 
     /// The focused line is on its light card, where dimmed text would be hard to read.
     private var dimming: Double { focused ? 0.9 : place == .said ? 0.6 : 0.38 }
-}
-
-/// The focused line lifts onto a light card, its text turning dark.
-private struct TVTranscriptRowStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { Card(configuration: configuration) }
-
-    private struct Card: View {
-        let configuration: Configuration
-        @Environment(\.isFocused) private var focused
-        @Environment(TVModel.self) private var model
-
-        var body: some View {
-            configuration.label
-                .padding(.horizontal, 20).padding(.vertical, 14)
-                .environment(\.colorScheme, focused ? .light : .dark)
-                .background(focused ? model.accent.color : .clear, in: .rect(cornerRadius: 20))
-                .scaleEffect(configuration.isPressed ? 0.98 : focused ? 1.03 : 1)
-                .animation(.smooth(duration: 0.2), value: focused)
-        }
-    }
 }
